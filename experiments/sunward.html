@@ -121,17 +121,19 @@ const landscape=[
  [2,965,289,1780,286,262,371,.24]
 ];
 const palette={
- farHill:{base:133,amp:18,phase:.7,stops:['#ad7771f2','#876474ed','#5f4b6300'],rim:'#f0b58d88',seed:592},
- nearHill:{base:164,amp:21,phase:2.7,stops:['#8c6263f5','#725364f5','#51445b00'],rim:'#e1a68072',seed:1337},
- farTrees:{base:194,amp:13,phase:1.5,stops:['#74525bf9','#694b58ec','#5b475803'],rim:'#bd886d60',seed:902,count:102,min:8,max:20},
- middleTrees:{base:222,amp:17,phase:3.3,stops:['#5c414afc','#5a414cf3','#41394705'],rim:'#a371624d',seed:221,count:64,min:12,max:37}
+ farHill:{base:163,amp:20,phase:.7,valley:[473,80,140],stops:['#a47684e0','#7c6686e8','#5f4b6300'],rim:'#f0b58d88',seed:592},
+ nearHill:{base:186,amp:22,phase:2.7,valley:[503,67,150],stops:['#8c6574ed','#6e5a76f2','#51445b00'],rim:'#e1a68072',seed:1337},
+ farTrees:{base:209,amp:13,phase:1.5,valley:[518,56,162],stops:['#74525bf9','#694b58ec','#5b475803'],rim:'#bd886d60',seed:902,count:102,min:8,max:20},
+ middleTrees:{base:232,amp:17,phase:3.3,valley:[533,49,174],stops:['#5c414afc','#5a414cf3','#41394705'],rim:'#a371624d',seed:221,count:64,min:12,max:37}
 };
 function paintedBand(key,w,h){
  const p=palette[key],c=document.createElement('canvas');c.width=w;c.height=h*2;
  const g=c.getContext('2d');g.scale(1,2);
  let seed=p.seed;
  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
- const edge=x=>p.base+p.amp*(.69*Math.sin(x/122+p.phase)+.32*Math.sin(x/52+p.phase*2)+.23*Math.sin(x/237-1));
+ // Keep a low pass for the original sun and mountain valley at either pan limit.
+ const [pass,drop,span]=p.valley;
+ const edge=x=>p.base+drop*Math.exp(-(((x-pass)/span)**2))+p.amp*(.69*Math.sin(x/122+p.phase)+.32*Math.sin(x/52+p.phase*2)+.23*Math.sin(x/237-1)+.065*Math.sin(x/16+p.phase));
  function ridge(down=0){
   g.beginPath();g.moveTo(0,edge(0)+down);
   for(let x=2;x<=w;x+=2)g.lineTo(x,edge(x)+down);
