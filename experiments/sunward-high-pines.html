@@ -205,7 +205,7 @@ function forest(key,w,h,top){
   let edge=ground+6*Math.sin((x+shift)/84)+4*Math.sin((x+shift)/43);
   for(const [,u,v,size] of trees){
    const bell=Math.exp(-(((x-u)/(size*.22+35))**2));
-   edge+=bell*(Math.min(edge,v-20)-edge);
+   edge+=bell*(Math.min(edge,v-Math.max(20,49-size*.108))-edge);
   }
   const offset=Math.abs((i+shift*2+c.width*2)%(c.width*2)-c.width);
   g.drawImage(bank,Math.min(offset,c.width-1),0,1,420,x,Math.round(2*(edge-14))*.5,.5,210);
