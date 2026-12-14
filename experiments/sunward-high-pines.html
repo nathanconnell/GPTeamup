@@ -281,7 +281,7 @@ const sunButton=$('sunlight'),reliefButton=$('relief');
 // The pointer aims through the window. In room view the right input source
 // supplies its own ray, expressed in the fixed frame, shared by both eyes.
 const flashlight=$('flashlight');
-let pointerTorch=false,roomTorch=true,roomHint='';
+let pointerTorch=false,roomTorch=false,roomHint='';
 const beam={active:false,origin:new Float32Array(3),axis:new Float32Array(3)};
 const pointerAim=[-.38,.24];
 function pointerRay(){
@@ -469,6 +469,47 @@ function soften(field,w,h,r){
  }
  return out;
 }
+// One RG8 array for the three nearby planes. R is ambient light retained,
+// G is the relative highlight weight. These are estimates from the painting.
+// Use texture coordinates so lighting stays attached to each layer as it pans.
+const matW=896,matH=352;
+function bakeMaterial(i,w,h,pixels,height,mid,wide){
+ const map=new Uint8Array(matW*matH*2);
+ const sat=x=>Math.max(0,Math.min(1,x));
+ for(let y=0;y<matH;y++){
+  const sy=Math.min(h-1,Math.floor((y+.5)*h/matH));
+  const level=landscape[i][5]+landscape[i][4]*(y+.5)/matH;
+  const canopy=sat((324-level)/64);
+  const bank=sat((level-331)/43);
+  for(let x=0;x<matW;x++){
+   const sx=Math.min(w-1,Math.floor((x+.5)*w/matW));
+   const k=sy*w+sx,j=k*4,t=2*(y*matW+x);
+   const coverage=pixels[j+3]/255;
+   map[t]=255;
+   if(coverage<.4)continue;
+   // Two radii of concavity. Do not treat the transparent sky as a crevice.
+   const fine=Math.max(0,mid[k]-height[k]-3);
+   const hollow=Math.max(0,wide[k]-mid[k]-2);
+   const cavity=sat((fine*.018+hollow*.026)*coverage);
+   const r=pixels[j],g=pixels[j+1],b=pixels[j+2];
+   const brightness=(r+2*g+b)*.25;
+   const green=sat((g-b-9)/39)*sat((g-r+53)/68);
+   const gold=sat((r-b-38)/85)*sat((g-b-12)/47);
+   const leaf=i===8?green:canopy*Math.max(green,gold);
+   const neutral=sat((54-(Math.max(r,g,b)-Math.min(r,g,b)))/35);
+   const stone=neutral*sat((brightness-37)/60)*(i===8?1:bank);
+   // Dry soil and wood scatter broadly. Leaves and bare rock catch a little
+   // more light. Recesses and very dark ink cannot produce sharp hot spots.
+   let reflection=i===8?.032:.057;
+   reflection+=leaf*.068+stone*.19;
+   reflection*=sat((brightness+26)/112)*(1-.68*cavity)*coverage;
+   map[t]=Math.round(255*(1-cavity*(.21-.115*leaf)));
+   map[t+1]=Math.round(255*reflection);
+  }
+ }
+ return map;
+}
+
 function relief(i){
  const src=layers[i],w=Math.min(src.width,landscape[i][3]),h=Math.min(src.height,landscape[i][4]);
  const c=sheet(w,h),g=c.getContext('2d',{willReadFrequently:true});
@@ -503,7 +544,7 @@ function relief(i){
   }
  }
  c.width=c.height=1;
- return {w,h,normal};
+ return {w,h,normal,material:bakeMaterial(i,w,h,pixels,value,mid,wide)};
 }
 const vertex=`#version 300 es
 precision highp float;
@@ -576,6 +617,7 @@ uniform vec4 geometry[9];
 out vec4 frag;
 uniform sampler2D sky,farHill,nearHill,foothillWoods,valley,trees,aspens,pines,path,wood;
 uniform sampler2D aspenRelief,pineRelief,trailRelief;
+uniform highp sampler2DArray materials;
 uniform bool lit;
 uniform float reliefStrength;
 // Front-facing relief is independent of the solar disk. Tangent +Y points down
@@ -585,13 +627,13 @@ uniform vec3 viewer;
 uniform vec4 lamp;
 uniform vec3 lampAxis;
 uniform float distanceToPlane[9];
-// Reconstruct Z after filtering. Strength scales the slope before normalization.
+// Reconstruct the original unit normal after filtering.
 vec3 surfaceNormal(vec2 slope){
- return normalize(vec3(slope*1.48,sqrt(max(.012,1.-dot(slope,slope)))));
+ return vec3(slope,sqrt(max(0.,1.-dot(slope,slope))));
 }
 // Intersect the eye ray with this artwork plane in meters relative to the frame.
 // Evaluate the beam at that point, before compositing the nearer silhouettes.
-vec3 torchLight(int i,vec4 paint,vec2 slope,vec3 toEye){
+vec3 torchLight(int i,vec4 paint,vec2 slope,vec3 toEye,vec2 material){
  if(lamp.w<.5||paint.a<.002)return vec3(0.);
  float depth=distanceToPlane[i];
  vec2 framePoint=(uv-.5)*vec2(1.6896,.8096);
@@ -608,7 +650,7 @@ vec3 torchLight(int i,vec4 paint,vec2 slope,vec3 toEye){
  float power=cone*clamp(3.2/(1.3+along*along),.3,1.06);
  // Neither the distant grove nor the valley has a normal map.
  if(i==5)return power*(.20*paint.rgb+vec3(.08,.065,.04)*paint.a);
- power*=(i==7?1.35:(i==8?.88:1.10));
+ power*=(i==7?1.14:(i==8?.91:1.04));
  vec3 n=surfaceNormal(slope*reliefStrength);
  // Focus the light near the hit point so aiming across a groove sweeps
  // its highlight from lip to lip, even if the wrist pivots in one place.
@@ -616,13 +658,18 @@ vec3 torchLight(int i,vec4 paint,vec2 slope,vec3 toEye){
  vec3 H=normalize(toEye+L);
  float diffuse=max(dot(n,L),0.);
  float spec=max(dot(n,H),0.);
- spec*=spec;spec*=spec;spec*=spec;spec*=spec;
- float glint=spec*spec;
- vec3 light=(paint.rgb*.45+vec3(.12,.107,.082)*paint.a)*diffuse;
- light+=vec3(1.,.935,.81)*paint.a*(.23*spec+.68*glint)*reliefStrength;
- return power*light*(1.-.46*paint.rgb);
+ spec*=spec;spec*=spec;spec*=spec;
+ float weight=material.g;
+ float lobe=mix(spec,spec*spec*spec,smoothstep(.04,.25,weight));
+ // Keep the beam close to the pigment color. Limit each channel by the
+ // remaining headroom, especially on yellow grass and sunlit dirt.
+ vec3 tone=clamp(paint.rgb/max(.001,paint.a),0.,1.);
+ vec3 bounce=vec3(.72,.66,.57)*tone+vec3(.055,.045,.032);
+ vec3 gloss=vec3(.89,.79,.66)*weight*lobe*reliefStrength;
+ vec3 light=bounce*diffuse+gloss;
+ return power*paint.a*light*(1.-.91*tone);
 }
-vec3 modelSurface(vec4 ink,vec2 slope,vec3 halfLight,float strength){
+vec3 modelSurface(vec4 ink,vec2 slope,vec3 halfLight,float strength,vec2 material){
  const vec3 key=vec3(-.670,-.542,.507);
  vec3 N=surfaceNormal(slope);
  // Subtract the flat response to preserve the illustrator's original values.
@@ -631,24 +678,24 @@ vec3 modelSurface(vec4 ink,vec2 slope,vec3 halfLight,float strength){
  float straight=halfLight.z;
  vec2 gloss=vec2(shine,straight);
  gloss*=gloss;gloss*=gloss;gloss*=gloss;gloss*=gloss;
- float reflection=.6*(gloss.x-gloss.y)+.4*(gloss.x*gloss.x-gloss.y*gloss.y);
+ float reflection=(gloss.x-gloss.y)*material.g;
  vec3 warm=ink.rgb*vec3(.42,.35,.26)+ink.a*vec3(.16,.114,.067);
  vec3 cool=ink.rgb*vec3(.54,.47,.36);
  float headroom=1.-.60*smoothstep(.55,.94,ink.r);
- vec3 light=warm*max(diffuse,0.)+vec3(.31,.26,.196)*ink.a*reflection;
+ vec3 light=warm*max(diffuse,0.)+vec3(.23,.191,.15)*ink.a*reflection;
  return strength*reliefStrength*(headroom*light+cool*min(diffuse,0.));
 }
 vec4 over(vec4 a,vec4 b){return a+b*(1.-a.a);}
 const vec3 amber=vec3(1.,.60,.20);
-vec4 backlight(vec4 ink,vec4 data,vec2 toward,vec3 halfLight,float halo,float leaves){
+vec4 backlight(vec4 ink,vec4 data,vec2 toward,vec3 halfLight,float halo,float leaves,vec2 material){
  vec4 detail=data*2.-1.;
 
  float rim=max(0.,dot(detail.zw,toward));
  // Thin leaves transmit warm light. Trunks keep their original opacity.
  float thin=clamp(dot(abs(detail.zw),vec2(.6))+1.-ink.a,0.,1.);
  float leaf=leaves*smoothstep(.075,.35,ink.r-ink.b)*thin;
- vec3 litInk=ink.rgb*vec3(.89,.90,.97)+vec3(.006,.006,.021)*ink.a;
- litInk+=modelSurface(ink,detail.xy,halfLight,mix(1.18,.50,leaves)*(1.-.72*leaf));
+ vec3 litInk=(ink.rgb*vec3(.89,.90,.97)+vec3(.006,.006,.021)*ink.a)*material.r;
+ litInk+=modelSurface(ink,detail.xy,halfLight,mix(1.03,.49,leaves)*(1.-.72*leaf),material);
  litInk+=amber*ink.a*(rim*(.14+.19*halo)+leaf*(.09+.25*halo));
  float transmit=leaf*halo*.19;
  return vec4(min(litInk,vec3(ink.a)),ink.a)*(1.-transmit);
@@ -673,12 +720,22 @@ void main(){
  float haze=0.;
  if(lit||lamp.w>.5){
   vec4 aMap=vec4(.5),pMap=vec4(.5),roadMap=vec4(0.);
+  vec2 aMat=vec2(1.,0.),pMat=aMat,rMat=aMat;
   vec2 ax=dFdx(layerUV[6]),ay=dFdy(layerUV[6]);
   vec2 px=dFdx(layerUV[7]),py=dFdy(layerUV[7]);
   vec2 dx=dFdx(layerUV[8]),dy=dFdy(layerUV[8]);
-  if(aspen.a>.002)aMap=textureGrad(aspenRelief,layerUV[6],ax,ay);
-  if(pine.a>.002)pMap=textureGrad(pineRelief,layerUV[7],px,py);
-  if(road.a>.002)roadMap=textureGrad(trailRelief,layerUV[8],dx,dy)*2.-1.;
+  if(aspen.a>.002){
+   aMap=textureGrad(aspenRelief,layerUV[6],ax,ay);
+   aMat=textureGrad(materials,vec3(layerUV[6],0.),ax,ay).rg;
+  }
+  if(pine.a>.002){
+   pMap=textureGrad(pineRelief,layerUV[7],px,py);
+   pMat=textureGrad(materials,vec3(layerUV[7],1.),px,py).rg;
+  }
+  if(road.a>.002){
+   roadMap=textureGrad(trailRelief,layerUV[8],dx,dy)*2.-1.;
+   rMat=textureGrad(materials,vec3(layerUV[8],2.),dx,dy).rg;
+  }
   vec2 eyeXY=viewer.xy*vec2(1.,-1.)-(uv-.5)*vec2(1.6896,.8096);
   vec3 toEye=normalize(vec3(eyeXY,max(.35,viewer.z)));
   if(lit){
@@ -690,8 +747,8 @@ void main(){
    // Finite sun radius softens the rim as a branch passes the center of the disk.
    vec2 toward=-fromSun*inversesqrt(dot(fromSun,fromSun)+576.);
    vec3 halfLight=normalize(toEye+vec3(-.670,-.542,.507));
-   if(aspen.a>.002)aspen=backlight(aspen,aMap,toward,halfLight,halo,1.);
-   if(pine.a>.002)pine=backlight(pine,pMap,toward,halfLight,halo,.09);
+   if(aspen.a>.002)aspen=backlight(aspen,aMap,toward,halfLight,halo,1.,aMat);
+   if(pine.a>.002)pine=backlight(pine,pMap,toward,halfLight,halo,.09,pMat);
    // Light shafts are soft painted wedges, clipped by the actual passing branches.
    // Two filtered alpha samples replace a full radial blur or a volumetric pass.
    float beam=.82*streak(dir.x,.61,.087)+.46*streak(dir.x,.75,.032)
@@ -713,7 +770,7 @@ void main(){
                    *(1.-.84*textureLod(pines,shadeUV[2],4.35).a);
 
     float edge=max(0.,dot(relief.zw,toward));
-    road.rgb=road.rgb*vec3(.98,.97,.99)+modelSurface(road,relief.xy,halfLight,.82*(1.-.54*length(relief.zw)));
+    road.rgb=road.rgb*vec3(.98,.97,.99)*rMat.r+modelSurface(road,relief.xy,halfLight,.73*(1.-.54*length(relief.zw)),rMat);
     road.rgb+=amber*edge*road.a*.14;
     road.rgb*=1.-shade*vec3(.34,.31,.16);
     road.rgb+=vec3(.005,.01,.043)*shade*road.a;
@@ -722,10 +779,10 @@ void main(){
   if(lamp.w>.5){
    // Soft spill on the next grove gives the beam a visible landing place
    // between the trunks. Leave the sun, clouds and mountains untouched.
-   scene.rgb+=torchLight(5,over(grove,vale),vec2(0.),toEye);
-   aspen.rgb=min(vec3(aspen.a),aspen.rgb+torchLight(6,aspen,aMap.xy*2.-1.,toEye));
-   pine.rgb=min(vec3(pine.a),pine.rgb+torchLight(7,pine,pMap.xy*2.-1.,toEye));
-   road.rgb=min(vec3(road.a),road.rgb+torchLight(8,road,roadMap.xy,toEye));
+   scene.rgb+=torchLight(5,over(grove,vale),vec2(0.),toEye,vec2(1.,0.));
+   aspen.rgb=min(vec3(aspen.a),aspen.rgb+torchLight(6,aspen,aMap.xy*2.-1.,toEye,aMat));
+   pine.rgb=min(vec3(pine.a),pine.rgb+torchLight(7,pine,pMap.xy*2.-1.,toEye,pMat));
+   road.rgb=min(vec3(road.a),road.rgb+torchLight(8,road,roadMap.xy,toEye,rMat));
   }
  }
  scene=over(aspen,scene);scene=over(pine,scene);
@@ -755,6 +812,15 @@ function program(gl,rim){
  gl.useProgram(p);
  const loc=k=>gl.getUniformLocation(p,k);
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+ const materialTex=gl.createTexture(),array=gl.TEXTURE_2D_ARRAY;
+ gl.activeTexture(gl.TEXTURE0+13);
+ gl.bindTexture(array,materialTex);
+ gl.texStorage3D(array,1+Math.floor(Math.log2(Math.max(matW,matH))),gl.RG8,matW,matH,3);
+ gl.texParameteri(array,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);
+ gl.texParameteri(array,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(array,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.texParameteri(array,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.uniform1i(loc('materials'),13);
  const textures=[...layers,rim,6,7,8].map((source,i)=>{
   const tex=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,i===layers.length?gl.CLAMP_TO_EDGE:gl.MIRRORED_REPEAT);
@@ -764,12 +830,17 @@ function program(gl,rim){
   if(typeof source==='number'){
    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
    const map=relief(source);
+   gl.activeTexture(gl.TEXTURE0+13);
+   gl.texSubImage3D(array,0,0,0,source-6,matW,matH,1,gl.RG,gl.UNSIGNED_BYTE,map.material);
+   gl.activeTexture(gl.TEXTURE0+i);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,map.w,map.h,0,gl.RGBA,gl.UNSIGNED_BYTE,map.normal);
   }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.uniform1i(loc(['sky','farHill','nearHill','foothillWoods','valley','trees','aspens','pines','path','wood','aspenRelief','pineRelief','trailRelief'][i]),i);
   return tex;
  });
+ gl.activeTexture(gl.TEXTURE0+13);gl.generateMipmap(array);
+ textures.push(materialTex);
  gl.uniform4fv(loc('geometry[0]'),landscape.flatMap(([,,,w,h,y])=>[-w*.5,y-225,w,h]));
  gl.uniform1fv(loc('speed[0]'),landscape.map(a=>a[6]));
  gl.uniform1fv(loc('distanceToPlane[0]'),landscape.map(a=>a[7]));
@@ -799,7 +870,7 @@ async function enter(){
  let xr;
  try{
   xr=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['hand-tracking']});session=xr;
-  let origin,prev=0;roomTorch=true;beam.active=false;
+  let origin,prev=0;roomTorch=pointerTorch;beam.active=false;
   xr.addEventListener('end',()=>{
    session=null;pointerRay();updateControls();room.disabled=false;hold=0;last=0;sizeView();set(pan,true);
   },{once:true});
