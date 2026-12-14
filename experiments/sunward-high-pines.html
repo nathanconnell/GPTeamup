@@ -113,12 +113,15 @@ const clamp=v=>Math.max(-1,Math.min(1,v));
 // Source, crop top/height, projected width/height, top, pan travel and depth in meters.
 // Heights are measured in the 1000 × 450 opening. The pines have room above the sill
 // and above the frame so the canopy can continue out of view as the eye moves.
+// The skyline and distant hills use the same projected camera travel as the trail.
+// At the initial eye position, pan distance ≈ 410 * (1.5 + .48) / (1.5 + depth).
+// Keep the original near layers individually tuned for the window.
 const landscape=[
- [0,0,503,1240,865,-500,54,38],
- ['blue',0,0,1320,293,156,83,10.5],
- ['gold',0,0,1380,298,180,110,6.3],
- ['wood',0,0,1420,310,150,140,3.4],
- [1,512,396,1490,466,36,177,1.72],
+ [0,0,503,1240,865,-500,5,160],
+ ['blue',0,0,1320,293,156,27,28.5],
+ ['gold',0,0,1380,298,180,54,13.5],
+ ['wood',0,0,1420,310,150,94,7.1],
+ [1,512,396,1490,466,36,150,2.55],
  ['grove',0,0,1550,510,26,218,1.26],
  ['aspen',0,0,1650,640,-82,265,.96],
  ['pine',0,0,1820,760,-190,335,.70],
