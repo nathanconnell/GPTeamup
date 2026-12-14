@@ -118,7 +118,10 @@ const landscape=[
  ['farTrees',0,0,1410,450,0,134,4.0],
  ['middleTrees',0,0,1440,450,0,155,2.55],
  [1,512,396,1460,366,26,178,1.45],
- [2,965,289,1780,286,262,371,.24]
+ ['trailsideFar',0,0,1550,450,0,222,1.03],
+ ['trailsideNear',0,0,1630,450,0,272,.74],
+ // The road leaves .30 m and .15 m slots open for future foreground planes.
+ [2,965,289,1710,279,253,326,.48]
 ];
 const palette={
  farHill:{base:163,amp:20,phase:.7,valley:[473,80,140],stops:['#a47684e0','#7c6686e8','#5f4b6300'],rim:'#f0b58d88',seed:592},
@@ -171,9 +174,49 @@ function paintedBand(key,w,h){
  }
  return c;
 }
+// Transparent groves: no continuous silhouette to cover the hillside.
+function trailsideBand(key,w,h){
+ const near=key==='trailsideNear',c=document.createElement('canvas');
+ c.width=w;c.height=h*2;
+ const g=c.getContext('2d');g.scale(1,2);
+ let seed=near?2754:919;
+ const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+ const groves=near?[[.15,4],[.31,2],[.77,4],[.91,3]]:[[.10,5],[.25,4],[.44,3],[.65,4],[.83,5],[.96,3]];
+ const stems=[];
+ for(const [at,count] of groves)for(let j=0;j<count;j++){
+  const x=(at+(j-(count-1)/2)*.026+(random()-.5)*.012)*w;
+  const root=354+(near?17:7)+random()*19;
+  const size=(near?65:42)+random()*(near?64:51);
+  stems.push([x,root,size]);
+ }
+ stems.sort((a,b)=>a[1]-b[1]);
+ for(const [x,root,size] of stems){
+  const top=root-size,wide=size*(.20+random()*.12),lean=(random()-.5)*wide*.5;
+  g.beginPath();g.moveTo(x+lean,top);g.lineTo(x+size*.028,root+2);g.lineTo(x-size*.025,root+2);g.closePath();
+  g.fillStyle=near?'#29292b':'#3b3c40';g.fill();
+  // Stack irregular, tapering boughs, keeping individual trunks and gaps visible.
+  for(let tier=5;tier>=0;tier--){
+   const y=top+size*(.22+tier*.119),trunk=x+lean*(1-tier*.14),width=wide*(.33+tier*.125);
+   const l=width*(.75+random()*.41),r=width*(.75+random()*.41);
+   g.beginPath();g.moveTo(trunk,y-size*.2);
+   g.lineTo(trunk+l*.32,y-size*.045);g.lineTo(trunk+r*.75,y+size*.035);
+   g.lineTo(trunk+r,y+size*.089);g.lineTo(trunk+r*.60,y+size*.081);
+   g.lineTo(trunk+r*.30,y+size*.108);g.lineTo(trunk,y+size*.109);
+   g.lineTo(trunk-l*.38,y+size*.103);g.lineTo(trunk-l*.68,y+size*.079);
+   g.lineTo(trunk-l,y+size*.083);g.lineTo(trunk-l*.70,y+size*.036);
+   g.lineTo(trunk-l*.33,y-size*.029);g.closePath();
+   g.fillStyle=near?['#293632','#2e3b35','#344039'][tier%3]:['#425052','#445252','#495556'][tier%3];g.fill();
+   g.beginPath();g.moveTo(trunk-.2,y-size*.093);g.lineTo(trunk-l*.38,y+.005*size);g.lineTo(trunk-l*.68,y+.042*size);
+   g.strokeStyle=near?'#a78d655d':'#b08f7d4f';g.lineWidth=Math.max(.55,size*.009);g.stroke();
+  }
+ }
+ return c;
+}
 function cut(){
  landscape.forEach(([source,y,h,w,displayHeight])=>{
-  if(typeof source==='string'){layers.push(paintedBand(source,w,displayHeight));return}
+  if(typeof source==='string'){
+   layers.push(source.startsWith('trailside')?trailsideBand(source,w,displayHeight):paintedBand(source,w,displayHeight));return;
+  }
   const c=document.createElement('canvas');c.width=art.width;c.height=h;
   const pen=c.getContext('2d');pen.clip(new Path2D(maskPaths[source]),'evenodd');
   pen.drawImage(art,0,-y);layers.push(c);
@@ -254,12 +297,12 @@ const fragment=`#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 frag;
-uniform sampler2D sky,farHill,nearHill,farTrees,middleTrees,trees,path,wood;
+uniform sampler2D sky,farHill,nearHill,farTrees,middleTrees,trees,trailsideFar,trailsideNear,path,wood;
 uniform vec3 viewer;
 uniform float offset;
-uniform vec4 geometry[7];
-uniform float speed[7];
-uniform float distanceToPlane[7];
+uniform vec4 geometry[9];
+uniform float speed[9];
+uniform float distanceToPlane[9];
 vec2 sampleAt(int i){
  float depth=distanceToPlane[i];
  vec2 window=(uv-.5)*vec2(1056.,506.);
@@ -278,7 +321,9 @@ void main(){
  scene=over(texture(farTrees,sampleAt(3)),scene);
  scene=over(texture(middleTrees,sampleAt(4)),scene);
  scene=over(texture(trees,sampleAt(5)),scene);
- scene=over(texture(path,sampleAt(6)),scene);
+ scene=over(texture(trailsideFar,sampleAt(6)),scene);
+ scene=over(texture(trailsideNear,sampleAt(7)),scene);
+ scene=over(texture(path,sampleAt(8)),scene);
  vec2 inside=abs((uv-.5)*vec2(1056.,506.));
  if(inside.x>501.||inside.y>226.)scene=vec4(0.);
  frag=over(rim,scene);
@@ -310,7 +355,7 @@ function program(gl,rim){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
   gl.generateMipmap(gl.TEXTURE_2D);
-  gl.uniform1i(loc(['sky','farHill','nearHill','farTrees','middleTrees','trees','path','wood'][i]),i);
+  gl.uniform1i(loc(['sky','farHill','nearHill','farTrees','middleTrees','trees','trailsideFar','trailsideNear','path','wood'][i]),i);
   return tex;
  });
  gl.uniform4fv(loc('geometry[0]'),landscape.flatMap(([,,,w,h,y])=>[-w*.5,y-225,w,h]));
