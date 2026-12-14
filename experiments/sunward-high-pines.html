@@ -13,16 +13,18 @@ body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center
 main{width:min(95vw,calc((100dvh - 112px)*2.087),2100px);min-width:min(94vw,410px);padding:12px 0 8px}
 #stage{width:100%;position:relative;aspect-ratio:1056/506;box-shadow:0 18px 45px #01060c99,0 3px 7px #0009;border-radius:8px;overflow:hidden;background:#141923;isolation:isolate;touch-action:none;user-select:none;cursor:grab}
 #stage:active{cursor:grabbing}
+#stage.aiming{cursor:crosshair}
+#flashlight[aria-pressed=true]{background:#49351f;border-color:#ffd793;color:#ffe6af;box-shadow:inset 0 0 12px #ffd7931e}
 #view,#ornament{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #stage:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
 nav,.cluster{display:flex;align-items:center;justify-content:center}
-nav{margin-top:21px;gap:14px;min-height:50px}
+nav{flex-wrap:wrap;margin-top:21px;gap:12px;min-height:50px}
 .cluster{gap:10px}
 button,input{font:inherit;color:inherit;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
 button{min-width:46px;height:46px;display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid var(--line);border-radius:99px;background:#161c21;color:#e8c695;transition:background .15s,border-color .15s}
 #relief[aria-pressed=true],#sunlight[aria-pressed=true]{background:#442a1c;border-color:#d29851;color:#ffda8c}
 #relief[aria-pressed=false],#sunlight[aria-pressed=false]{color:#aba59e}
-#relief{font-size:14px;padding:0 15px;gap:7px}
+#flashlight,#relief{font-size:14px;padding:0 15px;gap:7px}
 #relief:disabled{opacity:.45;cursor:default}
 #switches{display:flex;gap:8px}
 #switches[hidden]{display:none}
@@ -39,6 +41,7 @@ input::-moz-range-thumb{width:18px;height:18px;border:1px solid var(--gold);back
 #room{font-size:14px;padding:0 18px}
 #status{margin:5px auto 0;color:#c9beac;text-align:center;line-height:1.35;font-size:13px;letter-spacing:.015em}
 @media(max-height:470px) and (orientation:landscape){main{width:min(96vw,calc((100dvh - 70px)*2.087));min-width:0;padding:3px 0}nav{margin-top:6px}#status:not(.warning){display:none}}
+@media(max-width:960px){nav{gap:8px}.cluster{gap:4px}#rail{width:19vw}#room{padding:0 12px}}
 @media(max-width:760px){nav{flex-wrap:wrap;gap:8px}.cluster{gap:4px}#room{padding:0 12px}#rail{width:29vw}#status{font-size:12px}}
 </style>
 </head>
@@ -101,7 +104,8 @@ input::-moz-range-thumb{width:18px;height:18px;border:1px solid var(--gold);back
 </div>
 <button type="button" id="reset" title="Center view" aria-label="Center view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.25"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="2.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button>
 <div id="switches" hidden><button type="button" id="sunlight" hidden aria-label="Sunlight" aria-pressed="true" title="Toggle sunlight"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M5 19l1.8-1.8M17.2 6.8 19 5"/></svg></button>
-<button type="button" id="relief" aria-pressed="true" title="Toggle normal maps on trees and trail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 16 7-11 5 8 3-5 5 8-10 4zM9 5l1 10 4-2m-4 2 2 5"/></svg>Relief</button></div>
+<button type="button" id="relief" aria-pressed="true" title="Toggle normal maps on trees and trail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 16 7-11 5 8 3-5 5 8-10 4zM9 5l1 10 4-2m-4 2 2 5"/></svg>Relief</button>
+<button type="button" id="flashlight" aria-pressed="false" title="Aim a flashlight (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10v4l-2.5 3v6h-5v-6L7 12zM7 11h10M12 2v3M5 3l1.8 2M19 3l-1.8 2"/></svg>Flashlight</button></div>
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
 <div id="status" role="status">Opening the window…</div>
@@ -274,6 +278,57 @@ flatModel[14]=-1.5;
 flatProjection[0]=2/1.6896;flatProjection[5]=2/.8096;flatProjection[10]=.1;
 const flatView={projectionMatrix:flatProjection,transform:{position:{x:0,y:0,z:0},inverse:{matrix:identity}}};
 const sunButton=$('sunlight'),reliefButton=$('relief');
+// The pointer aims through the window. In room view the right input source
+// supplies its own ray, expressed in the fixed frame, shared by both eyes.
+const flashlight=$('flashlight');
+let pointerTorch=false,roomTorch=true,roomHint='';
+const beam={active:false,origin:new Float32Array(3),axis:new Float32Array(3)};
+const pointerAim=[-.38,.24];
+function pointerRay(){
+ beam.active=pointerTorch;
+ beam.origin.set([0,0,1.5]);
+ const [x,y]=pointerAim,len=Math.hypot(x,y,1.5);
+ beam.axis.set([x/len,y/len,-1.5/len]);
+}
+function point(e){
+ const box=stage.getBoundingClientRect();
+ pointerAim[0]=((e.clientX-box.left)/box.width-.5)*1.6896;
+ pointerAim[1]=((e.clientY-box.top)/box.height-.5)*.8096;
+ pointerRay();wake();
+}
+function updateControls(){
+ flashlight.setAttribute('aria-pressed',String(pointerTorch));
+ stage.classList.toggle('aiming',pointerTorch);
+ reliefButton.disabled=!lightEnabled&&!pointerTorch;
+ reliefButton.setAttribute('aria-pressed',String(reliefOn));
+ say(pointerTorch?'Aim at the nearest trees or trail. Pan with the slider. Toggle Relief to compare.':roomHint||hint);
+}
+flashlight.onclick=()=>{
+ pointerTorch=!pointerTorch;drag=null;pointerRay();updateControls();wake();
+};
+function trackRight(frame,space,model,sources){
+ beam.active=false;
+ if(!roomTorch)return;
+ for(const input of sources){
+  if(input.handedness!=='right'||!input.targetRaySpace||input.targetRayMode==='gaze')continue;
+  const pose=frame.getPose(input.targetRaySpace,space);
+  if(!pose)continue;
+  const a=pose.transform.matrix;
+  const x=a[12]-model[12],z=a[14]-model[14];
+  // Inverse of the window yaw. Image Y points down and rays point along local -Z.
+  beam.origin[0]=x*model[0]+z*model[2];
+  beam.origin[1]=model[13]-a[13];
+  beam.origin[2]=x*model[8]+z*model[10];
+  beam.axis[0]=-a[8]*model[0]-a[10]*model[2];
+  beam.axis[1]=a[9];
+  beam.axis[2]=-a[8]*model[8]-a[10]*model[10];
+  if(beam.axis[2]>=-.06||beam.origin[2]<=0)continue;
+  const t=-beam.origin[2]/beam.axis[2];
+  beam.active=Math.abs(beam.origin[0]+t*beam.axis[0])<1.1&&Math.abs(beam.origin[1]+t*beam.axis[1])<.65;
+  if(beam.active)return;
+ }
+}
+
 reliefButton.onclick=()=>{
  reliefOn=!reliefOn;
  reliefButton.setAttribute('aria-pressed',String(reliefOn));
@@ -281,7 +336,7 @@ reliefButton.onclick=()=>{
 };
 sunButton.onclick=()=>{
  lightEnabled=!lightEnabled;
- reliefButton.disabled=!lightEnabled;
+ updateControls();
  sunButton.setAttribute('aria-pressed',String(lightEnabled));
  if(!session)paint();
 };
@@ -343,11 +398,11 @@ function move(t){
 }
 stage.onpointerdown=e=>{
  if(drag||e.button!==0)return;
- stage.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,p:pan};hold=0;
+ stage.setPointerCapture(e.pointerId);if(pointerTorch){point(e);return}drag={id:e.pointerId,x:e.clientX,p:pan};hold=0;
 };
-stage.onpointermove=e=>{if(drag&&drag.id===e.pointerId)set(drag.p+(drag.x-e.clientX)*2.84/stage.clientWidth,true)};
+stage.onpointermove=e=>{if(pointerTorch){point(e);return}if(drag&&drag.id===e.pointerId)set(drag.p+(drag.x-e.clientX)*2.84/stage.clientWidth,true)};
 stage.onlostpointercapture=stage.onpointercancel=stage.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null};
-stage.ondblclick=() =>set(0);
+stage.ondblclick=()=>{if(!pointerTorch)set(0)};
 slider.oninput=()=>set(slider.value/1000,true);
 $('reset').onclick=()=>set(0);
 for(const [el,dir] of [[$('left'),-1],[$('right'),1]]){
@@ -356,7 +411,9 @@ for(const [el,dir] of [[$('left'),-1],[$('right'),1]]){
  el.onclick=e=>{if(e.detail===0)set(target+dir*.17)};
 }
 window.onkeydown=e=>{
- if(e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.altKey||e.ctrlKey||e.metaKey||session)return;
+ if(!e.repeat&&renderer&&e.key.toLowerCase()==='f'){flashlight.click();return}
+ if(!e.repeat&&renderer&&e.key.toLowerCase()==='r'){reliefButton.click();return}
  if(['ArrowRight','ArrowLeft','a','d','A','D'].includes(e.key)){
    e.preventDefault();hold=['ArrowRight','D','d'].includes(e.key)?1:-1;
    if(!e.repeat)set(target+hold*.06);
@@ -376,7 +433,7 @@ art.onload=async()=>{
   room.onclick=()=>window.open(standalone,'_blank','noopener,noreferrer');
  }else if(topLevel&&navigator.xr&&renderer){
   try{if(await navigator.xr.isSessionSupported('immersive-ar')){
-    room.hidden=false;room.onclick=enter;say('Drag here, or in room view lean to look, pan with a stick and tap the trigger to recenter.');
+    room.hidden=false;room.onclick=enter;roomHint='Room view · Aim right hand · Right trigger or pinch toggles beam · Grip compares relief · Left recenters';updateControls();
   }}catch{}
  }
 };
@@ -525,20 +582,60 @@ uniform float reliefStrength;
 // in the image, +Z out of the painting. Project each eye through the frame so a
 // broad reflection travels across the relief as the viewer leans or pans.
 uniform vec3 viewer;
+uniform vec4 lamp;
+uniform vec3 lampAxis;
+uniform float distanceToPlane[9];
+// Reconstruct Z after filtering. Strength scales the slope before normalization.
+vec3 surfaceNormal(vec2 slope){
+ return normalize(vec3(slope*1.48,sqrt(max(.012,1.-dot(slope,slope)))));
+}
+// Intersect the eye ray with this artwork plane in meters relative to the frame.
+// Evaluate the beam at that point, before compositing the nearer silhouettes.
+vec3 torchLight(int i,vec4 paint,vec2 slope,vec3 toEye){
+ if(lamp.w<.5||paint.a<.002)return vec3(0.);
+ float depth=distanceToPlane[i];
+ vec2 framePoint=(uv-.5)*vec2(1.6896,.8096);
+ vec3 eye=viewer*vec3(1.,-1.,1.);
+ vec2 point=framePoint+(framePoint-eye.xy)*(depth/max(.35,eye.z));
+ vec3 v=vec3(point,-depth)-lamp.xyz;
+ float along=dot(v,lampAxis);
+ if(along<.01)return vec3(0.);
+ vec3 radial=v-along*lampAxis;
+ float width=.044+.128*along;
+ float r2=dot(radial,radial)/(width*width);
+ if(r2>=1.)return vec3(0.);
+ float cone=(1.-smoothstep(.04,1.,r2))*(1.-.45*r2);
+ float power=cone*clamp(3.2/(1.3+along*along),.3,1.06);
+ // Neither the distant grove nor the valley has a normal map.
+ if(i==5)return power*(.20*paint.rgb+vec3(.08,.065,.04)*paint.a);
+ power*=(i==7?1.35:(i==8?.88:1.10));
+ vec3 n=surfaceNormal(slope*reliefStrength);
+ // Focus the light near the hit point so aiming across a groove sweeps
+ // its highlight from lip to lip, even if the wrist pivots in one place.
+ vec3 L=normalize(-lampAxis-1.55*radial/width);
+ vec3 H=normalize(toEye+L);
+ float diffuse=max(dot(n,L),0.);
+ float spec=max(dot(n,H),0.);
+ spec*=spec;spec*=spec;spec*=spec;spec*=spec;
+ float glint=spec*spec;
+ vec3 light=(paint.rgb*.45+vec3(.12,.107,.082)*paint.a)*diffuse;
+ light+=vec3(1.,.935,.81)*paint.a*(.23*spec+.68*glint)*reliefStrength;
+ return power*light*(1.-.46*paint.rgb);
+}
 vec3 modelSurface(vec4 ink,vec2 slope,vec3 halfLight,float strength){
  const vec3 key=vec3(-.670,-.542,.507);
- vec3 N=vec3(slope,sqrt(max(.0,1.-dot(slope,slope))));
+ vec3 N=surfaceNormal(slope);
  // Subtract the flat response to preserve the illustrator's original values.
  float diffuse=max(0.,dot(N,key))-key.z;
  float shine=max(0.,dot(N,halfLight));
  float straight=halfLight.z;
  vec2 gloss=vec2(shine,straight);
  gloss*=gloss;gloss*=gloss;gloss*=gloss;gloss*=gloss;
- float reflection=gloss.x-gloss.y;
+ float reflection=.6*(gloss.x-gloss.y)+.4*(gloss.x*gloss.x-gloss.y*gloss.y);
  vec3 warm=ink.rgb*vec3(.42,.35,.26)+ink.a*vec3(.16,.114,.067);
  vec3 cool=ink.rgb*vec3(.54,.47,.36);
  float headroom=1.-.60*smoothstep(.55,.94,ink.r);
- vec3 light=warm*max(diffuse,0.)+vec3(.175,.151,.119)*ink.a*reflection;
+ vec3 light=warm*max(diffuse,0.)+vec3(.31,.26,.196)*ink.a*reflection;
  return strength*reliefStrength*(headroom*light+cool*min(diffuse,0.));
 }
 vec4 over(vec4 a,vec4 b){return a+b*(1.-a.a);}
@@ -574,47 +671,61 @@ void main(){
  scene=over(far,scene);scene=over(mid,scene);scene=over(ridge,scene);
  scene=over(vale,scene);scene=over(grove,scene);
  float haze=0.;
- if(lit){
-  float visibility=sunlight.x;
-  vec2 beamScale=sunlight.yz;
-  float radius=length(fromSun);
-  vec2 dir=fromSun/max(1.,radius);
-  float halo=1.-smoothstep(12.,205.,radius);
-  // Finite sun radius softens the rim as a branch passes the center of the disk.
-  vec2 toward=-fromSun*inversesqrt(dot(fromSun,fromSun)+576.);
+ if(lit||lamp.w>.5){
+  vec4 aMap=vec4(.5),pMap=vec4(.5),roadMap=vec4(0.);
+  vec2 ax=dFdx(layerUV[6]),ay=dFdy(layerUV[6]);
+  vec2 px=dFdx(layerUV[7]),py=dFdy(layerUV[7]);
+  vec2 dx=dFdx(layerUV[8]),dy=dFdy(layerUV[8]);
+  if(aspen.a>.002)aMap=textureGrad(aspenRelief,layerUV[6],ax,ay);
+  if(pine.a>.002)pMap=textureGrad(pineRelief,layerUV[7],px,py);
+  if(road.a>.002)roadMap=textureGrad(trailRelief,layerUV[8],dx,dy)*2.-1.;
   vec2 eyeXY=viewer.xy*vec2(1.,-1.)-(uv-.5)*vec2(1.6896,.8096);
   vec3 toEye=normalize(vec3(eyeXY,max(.35,viewer.z)));
-  vec3 halfLight=normalize(toEye+vec3(-.670,-.542,.507));
-  vec2 ax=dFdx(layerUV[6]),ay=dFdy(layerUV[6]);
-  if(aspen.a>.002)aspen=backlight(aspen,textureGrad(aspenRelief,layerUV[6],ax,ay),toward,halfLight,halo,1.);
-  vec2 px=dFdx(layerUV[7]),py=dFdy(layerUV[7]);
-  if(pine.a>.002)pine=backlight(pine,textureGrad(pineRelief,layerUV[7],px,py),toward,halfLight,halo,.09);
-  // Light shafts are soft painted wedges, clipped by the actual passing branches.
-  // Two filtered alpha samples replace a full radial blur or a volumetric pass.
-  float beam=.82*streak(dir.x,.61,.087)+.46*streak(dir.x,.75,.032)
-            +.57*streak(dir.x,.246,.058)+.27*streak(dir.x,.32,.018)
-            +.65*streak(dir.x,-.54,.098)+.32*streak(dir.x,-.70,.029);
-  beam*=smoothstep(3.,54.,fromSun.y)*(1.-smoothstep(92.,310.,radius));
-  if(beam>0.){
-   vec2 toGate=dir*48.-fromSun;
-   float gap=(1.-textureLod(aspens,layerUV[6]+toGate*beamScale.x/geometry[6].zw,3.8).a)
-             *(1.-textureLod(pines,layerUV[7]+toGate*beamScale.y/geometry[7].zw,3.8).a);
-   haze=beam*gap*.165;
-  }
-  haze=haze*(.15+.85*visibility)+.082*halo*visibility;
-  scene.rgb+=vec3(1.,.74,.37)*haze*(1.-.7*scene.rgb);
-  vec2 dx=dFdx(layerUV[8]),dy=dFdy(layerUV[8]);
-  if(road.a>.002){
-   vec4 relief=textureGrad(trailRelief,layerUV[8],dx,dy)*2.-1.;
-   float shade=1.-(1.-.40*textureLod(trees,shadeUV[0],5.1).a)
-                  *(1.-.66*textureLod(aspens,shadeUV[1],4.9).a)
-                  *(1.-.84*textureLod(pines,shadeUV[2],4.35).a);
+  if(lit){
+   float visibility=sunlight.x;
+   vec2 beamScale=sunlight.yz;
+   float radius=length(fromSun);
+   vec2 dir=fromSun/max(1.,radius);
+   float halo=1.-smoothstep(12.,205.,radius);
+   // Finite sun radius softens the rim as a branch passes the center of the disk.
+   vec2 toward=-fromSun*inversesqrt(dot(fromSun,fromSun)+576.);
+   vec3 halfLight=normalize(toEye+vec3(-.670,-.542,.507));
+   if(aspen.a>.002)aspen=backlight(aspen,aMap,toward,halfLight,halo,1.);
+   if(pine.a>.002)pine=backlight(pine,pMap,toward,halfLight,halo,.09);
+   // Light shafts are soft painted wedges, clipped by the actual passing branches.
+   // Two filtered alpha samples replace a full radial blur or a volumetric pass.
+   float beam=.82*streak(dir.x,.61,.087)+.46*streak(dir.x,.75,.032)
+             +.57*streak(dir.x,.246,.058)+.27*streak(dir.x,.32,.018)
+             +.65*streak(dir.x,-.54,.098)+.32*streak(dir.x,-.70,.029);
+   beam*=smoothstep(3.,54.,fromSun.y)*(1.-smoothstep(92.,310.,radius));
+   if(beam>0.){
+    vec2 toGate=dir*48.-fromSun;
+    float gap=(1.-textureLod(aspens,layerUV[6]+toGate*beamScale.x/geometry[6].zw,3.8).a)
+              *(1.-textureLod(pines,layerUV[7]+toGate*beamScale.y/geometry[7].zw,3.8).a);
+    haze=beam*gap*.165;
+   }
+   haze=haze*(.15+.85*visibility)+.082*halo*visibility;
+   scene.rgb+=vec3(1.,.74,.37)*haze*(1.-.7*scene.rgb);
+   if(road.a>.002){
+    vec4 relief=roadMap;
+    float shade=1.-(1.-.40*textureLod(trees,shadeUV[0],5.1).a)
+                   *(1.-.66*textureLod(aspens,shadeUV[1],4.9).a)
+                   *(1.-.84*textureLod(pines,shadeUV[2],4.35).a);
 
-   float edge=max(0.,dot(relief.zw,toward));
-   road.rgb=road.rgb*vec3(.98,.97,.99)+modelSurface(road,relief.xy,halfLight,.82*(1.-.54*length(relief.zw)));
-   road.rgb+=amber*edge*road.a*.14;
-   road.rgb*=1.-shade*vec3(.34,.31,.16);
-   road.rgb+=vec3(.005,.01,.043)*shade*road.a;
+    float edge=max(0.,dot(relief.zw,toward));
+    road.rgb=road.rgb*vec3(.98,.97,.99)+modelSurface(road,relief.xy,halfLight,.82*(1.-.54*length(relief.zw)));
+    road.rgb+=amber*edge*road.a*.14;
+    road.rgb*=1.-shade*vec3(.34,.31,.16);
+    road.rgb+=vec3(.005,.01,.043)*shade*road.a;
+   }
+  }
+  if(lamp.w>.5){
+   // Soft spill on the next grove gives the beam a visible landing place
+   // between the trunks. Leave the sun, clouds and mountains untouched.
+   scene.rgb+=torchLight(5,over(grove,vale),vec2(0.),toEye);
+   aspen.rgb=min(vec3(aspen.a),aspen.rgb+torchLight(6,aspen,aMap.xy*2.-1.,toEye));
+   pine.rgb=min(vec3(pine.a),pine.rgb+torchLight(7,pine,pMap.xy*2.-1.,toEye));
+   road.rgb=min(vec3(road.a),road.rgb+torchLight(8,road,roadMap.xy,toEye));
   }
  }
  scene=over(aspen,scene);scene=over(pine,scene);
@@ -662,7 +773,7 @@ function program(gl,rim){
  gl.uniform4fv(loc('geometry[0]'),landscape.flatMap(([,,,w,h,y])=>[-w*.5,y-225,w,h]));
  gl.uniform1fv(loc('speed[0]'),landscape.map(a=>a[6]));
  gl.uniform1fv(loc('distanceToPlane[0]'),landscape.map(a=>a[7]));
- const u=Object.fromEntries(['model','proj','eye','viewer','offset','lit','reliefStrength'].map(k=>[k,loc(k)]));
+ const u=Object.fromEntries(['model','proj','eye','viewer','offset','lit','reliefStrength','lamp','lampAxis'].map(k=>[k,loc(k)]));
  return {
   draw(model,v,offset){
    gl.uniformMatrix4fv(u.model,false,model);
@@ -672,6 +783,8 @@ function program(gl,rim){
    gl.uniform3f(u.viewer,x*model[0]+z*model[2],q.y-model[13],x*model[8]+z*model[10]);
    gl.uniform1f(u.offset,offset);gl.uniform1i(u.lit,lightEnabled?1:0);
    gl.uniform1f(u.reliefStrength,reliefOn?1:0);
+   gl.uniform4f(u.lamp,beam.origin[0],beam.origin[1],beam.origin[2],beam.active?1:0);
+   gl.uniform3fv(u.lampAxis,beam.axis);
    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   },
   release(){textures.forEach(t=>gl.deleteTexture(t));gl.deleteProgram(p)}
@@ -685,10 +798,10 @@ async function enter(){
  if(session)return;
  let xr;
  try{
-  xr=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local']});session=xr;
-  let origin,prev=0;
+  xr=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['hand-tracking']});session=xr;
+  let origin,prev=0;roomTorch=true;beam.active=false;
   xr.addEventListener('end',()=>{
-   session=null;room.disabled=false;hold=0;last=0;sizeView();set(pan,true);
+   session=null;pointerRay();updateControls();room.disabled=false;hold=0;last=0;sizeView();set(pan,true);
   },{once:true});
   room.disabled=true;
   const gl=desktopGL;
@@ -698,7 +811,13 @@ async function enter(){
   const baseLayer=new XRWebGLLayer(xr,gl,{alpha:true,depth:false,stencil:false});
   xr.updateRenderState({baseLayer});
   if(!renderer)throw Error("Graphics context is recovering");
-  xr.onselect=()=>{origin=null;target=pan=0};
+  xr.onselect=e=>{
+   if(e?.inputSource?.handedness==='right')roomTorch=!roomTorch;
+   else{origin=null;target=pan=0}
+  };
+  xr.onsqueeze=e=>{
+   if(e.inputSource.handedness==='right')reliefOn=!reliefOn;
+  };
   space.onreset=()=>origin=null;
   function draw(t,frame){
    xr.requestAnimationFrame(draw);
@@ -706,6 +825,8 @@ async function enter(){
    const pose=frame.getViewerPose(space);
    if(!pose)return;
    if(!origin)origin=anchor(pose.transform);
+   if(xr.visibilityState==='visible')trackRight(frame,space,origin,xr.inputSources);
+   else beam.active=false;
    let stick=0;
    if(xr.visibilityState==='visible')for(const input of xr.inputSources){
     const axes=input.gamepad?.axes;
