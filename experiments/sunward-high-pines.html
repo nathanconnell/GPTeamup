@@ -158,7 +158,7 @@ const landscape=[
  [0,0,503,1240,865,-500,5,160],
  ['blue',0,0,1320,293,156,27,28.5],
  ['gold',0,0,1380,298,180,54,13.5],
- ['wood',0,0,1420,310,150,94,7.1],
+ ['wood',0,0,1490,310,240,165,2.83],
  [1,512,396,1490,466,36,198,1.78],
  ['grove',0,0,1550,510,26,218,1.26],
  ['aspen',0,0,1650,640,-82,265,.96],
@@ -174,13 +174,14 @@ const valleyPlanes=[
  ['firs',0,0,1490,466,36,176,2.42]
 ];
 const planes=landscape.concat(valleyPlanes);
-const backToFront=[0,1,2,3,9,10,11,12,4,5,6,7,8];
+// The small-scale hills and orchard lie beyond the wooded ridge.
+const backToFront=[0,1,2,9,10,11,3,12,4,5,6,7,8];
 let valleyLayers;
 
 const ridges={
  blue:[74,248,109,'rgba(252,168,139,.22)'],
  gold:[301,480,115,'rgba(252,184,139,.19)'],
- wood:[505,749,179,'rgba(205,154,138,.19)']
+ wood:[505,749,155,'rgba(205,154,138,.12)']
 };
 // Each grove travels with its own continuous bank. Positions are relative to the
 // opening at rest. Entries are species, trunk x, root y, tree height and reflection.
@@ -233,7 +234,7 @@ function extend(g,image,x,y,width,height,boundary,bottom,step){
 }
 function ridge(key,w,h){
  const [y,end,drawH,color]=ridges[key],c=sheet(1600,2*h),g=c.getContext('2d');
- const left=key==='wood'?141:20;
+ const left=key==='wood'?30:20;
  g.drawImage(terrainMaster,left,y,1516-left,end-y,0,0,c.width,drawH*2);
  extend(g,terrainMaster,left,end-27,1516-left,27,drawH*2,c.height,55);
  const blend=g.createLinearGradient(0,drawH*2-19,0,drawH*2+32);
@@ -1059,8 +1060,10 @@ void main(){
  vec4 aspen=texture(aspens,layerUV[6]);
  vec4 pine=texture(pines,layerUV[7]);
  vec4 road=texture(path,layerUV[8]);
- scene=over(far,scene);scene=over(mid,scene);scene=over(ridge,scene);
- for(int i=0;i<4;i++)scene=over(texture(valleyStack,vec3(layerUV[9+i],float(i))),scene);
+ scene=over(far,scene);scene=over(mid,scene);
+ for(int i=0;i<3;i++)scene=over(texture(valleyStack,vec3(layerUV[9+i],float(i))),scene);
+ scene=over(ridge,scene);
+ scene=over(texture(valleyStack,vec3(layerUV[12],3.)),scene);
  scene=over(vale,scene);scene=over(grove,scene);
  float haze=0.;
  if(lit||lamp.w>.5){
