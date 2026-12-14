@@ -173,47 +173,37 @@ const valleyPlanes=[
  ['orchard',0,0,1490,466,36,153,3.28],
  ['firs',0,0,1490,466,36,176,2.42]
 ];
-// Two strips grow along the near edge of the trail. Their lateral movement
-// uses their own depth. Their planting line follows the painted verge so
-// even a low viewing angle leaves the running surface free.
+// Both foreground strips use the same projection as the landscape.
+// Each plant has a fixed root in its own bank, independent of the trail.
 const vergePlanes=[
- ['wildflowers',0,0,2180,144,0,454,.29],
- ['brush',0,0,2180,144,0,510,.095]
+ ['wildflowers',0,0,2180,256,300,454,.29],
+ ['brush',0,0,2180,256,300,510,.095]
 ];
 const meadowArt=new Image();
 let verges;
-// Front edge of the dirt, in the original 1254 x 425 trail cutout.
-const lipPoints=[[0,114],[49,109],[95,112],[139,128],[190,146],[236,155],[267,155],[308,147],[349,134],[398,120],[447,112],[488,112],[524,124],[575,146],[620,156],[658,157],[693,148],[750,129],[797,115],[841,111],[882,113],[929,128],[984,151],[1029,157],[1060,156],[1105,142],[1152,122],[1196,110],[1254,107]];
-function trailLip(u){
- const x=1254*Math.max(0,Math.min(1,u));
- let i=1;
- while(i<lipPoints.length-1&&x>lipPoints[i][0])i++;
- const [a,y]=lipPoints[i-1],[b,z]=lipPoints[i];
- return y+(z-y)*(x-a)/(b-a);
-}
-// Sheet index, position at rest, top below trail edge, height, signed width.
+// Sheet index, x at rest, root y in the opening, height, signed width.
 const patches=[
  [
-  [3,-435,12,45,69],[5,-403,4,40,52],[8,-288,8,49,-34],
-  [0,-183,2,73,-48],[7,-159,28,26,36],[6,-34,13,38,35],
-  [10,82,4,48,-38],[5,107,13,33,47],
-  [6,234,3,44,38],[8,255,11,39,26],[7,284,21,24,37],
-  [3,402,19,37,62],[8,538,6,43,37],
-  [9,645,13,38,-60],[5,678,9,33,-42],
-  [0,834,1,62,53],[3,867,27,36,-60],[8,975,11,47,-32],
-  [4,1078,5,36,32],[10,1099,10,43,38],
-  [1,1238,9,45,65],[6,1263,1,41,-34],[5,1402,14,36,49]
+  [3,-435,449,45,69],[5,-403,441,40,52],[8,-288,461,49,-34],
+  [0,-183,463,138,-68],[7,-159,453,26,36],[6,-34,462,38,35],
+  [10,82,455,48,-38],[5,107,448,33,47],
+  [6,234,440,44,38],[8,255,443,39,26],[7,284,442,24,37],
+  [3,402,466,37,62],[8,538,469,43,37],
+  [9,645,460,38,-60],[5,678,451,33,-42],
+  [0,834,452,129,68],[3,867,451,36,-60],[8,975,458,47,-32],
+  [4,1078,460,36,32],[10,1099,468,43,38],
+  [1,1238,462,45,65],[6,1263,454,41,-34],[5,1402,442,36,49]
  ],
  [
-  [10,-478,3,75,68],[11,-362,10,62,-78],[8,-329,6,60,-44],
-  [1,-106,9,67,100],[8,-59,12,58,48],
-  [2,44,1,78,-65],[3,59,25,64,104],
-  [8,172,5,57,45],[9,336,18,49,77],[4,311,2,51,49],
-  [10,455,8,62,-59],[11,558,3,51,58],
-  [8,745,3,72,-64],[7,777,9,45,63],[3,799,34,50,-87],
-  [1,940,8,55,-81],[10,971,3,59,55],
-  [8,1162,4,67,57],[11,1185,17,57,69],[2,1326,2,92,61],
-  [9,1350,30,57,89],[10,1468,10,56,-57]
+  [10,-478,465,75,68],[11,-362,471,62,-78],[8,-329,474,60,-44],
+  [1,-106,482,67,100],[8,-59,478,58,48],
+  [2,44,469,149,-82],[3,59,481,64,104],
+  [8,172,456,57,45],[9,336,472,49,77],[4,311,453,51,49],
+  [10,455,482,62,-59],[11,558,471,51,58],
+  [8,745,473,72,-64],[7,777,455,45,63],[3,799,478,50,-87],
+  [1,940,454,55,-81],[10,971,457,59,55],
+  [8,1162,479,67,57],[11,1185,478,57,69],[2,1326,475,142,73],
+  [9,1350,482,57,89],[10,1468,455,56,-57]
  ]
 ];
 // Pull a low bank up to meet each root. In the normal view most of it
@@ -232,19 +222,19 @@ function vergeBank(index,w,h){
  const center=(w-1000)/2;
  for(let x=0;x<w;x++){
   const u=x-center;
-  let edge=index?77:59;
-  for(const [,pos,top,size,width] of patches[index]){
+  let edge=index?488:470;
+  for(const [,pos,root,size,width] of patches[index]){
    const dx=(u-pos)/(Math.abs(width)*.91+17);
-   edge=Math.min(edge,top+size*.83+9*dx*dx);
+   edge=Math.min(edge,root-Math.min(11,size*.17)+9*dx*dx);
   }
   const sx=Math.abs((x*2+index*390)%2990-1495);
   let avg=0;
   for(let k=-15;k<=15;k+=3)avg+=horizon[Math.min(1495,Math.max(0,sx+k))];
-  const y=Math.round(edge-avg/22);
+  const y=Math.round(edge-vergePlanes[index][5]-avg/22);
   g.drawImage(tile,sx,0,1,194,x,y,1,97);
   g.drawImage(tile,sx,155,1,39,x,y+97,1,70);
  }
- const shadow=g.createLinearGradient(0,36,0,119);
+ const shadow=g.createLinearGradient(0,133,0,232);
  shadow.addColorStop(0,index?'#1920364a':'#23355426');
  shadow.addColorStop(1,index?'#101725ff':'#191f2fff');
  g.globalCompositeOperation='source-atop';g.fillStyle=shadow;g.fillRect(0,0,w,h);
@@ -256,7 +246,8 @@ function growVerge(index){
  const g=c.getContext('2d',{willReadFrequently:true});
  g.scale(1.5,1.5);g.drawImage(vergeBank(index,w,h),0,0);g.translate((w-1000)/2,0);
  g.imageSmoothingQuality='high';
- for(const [id,x,top,size,width] of patches[index]){
+ for(const [id,x,root,size,width] of patches[index]){
+  const top=root-vergePlanes[index][5]-size;
   const row=Math.floor(id/4),col=id%4;
   const l=[[45,383,790,1140],[5,379,778,1143],[0,376,768,1145]][row][col];
   const r=[[349,764,1080,1536],[352,760,1128,1536],[372,756,1138,1536]][row][col];
@@ -280,17 +271,6 @@ function growVerge(index){
  g.putImageData(ink,0,0);
  return c;
 }
-function drawVerges(ctx){
- for(let i=0;i<2;i++){
-  const [,,,w,h,,speed]=vergePlanes[i];
-  for(let x=0;x<1000;x+=2){
-   const u=(x+1-500+410*pan)/1910+.5;
-   const y=273+437*trailLip(u)/425;
-   ctx.drawImage(verges[i],(x+(w-1000)/2+speed*pan)*1.5,0,3,h*1.5,x,y,2,h);
-  }
- }
-}
-
 const planes=landscape.concat(valleyPlanes,vergePlanes);
 // The small-scale hills and orchard lie beyond the wooded ridge.
 const backToFront=[0,1,2,9,10,11,3,12,4,5,6,7,8,13,14];
@@ -835,9 +815,9 @@ function paint(){
  ctx.clearRect(-28,-28,1056,506);
  ctx.save();ctx.beginPath();ctx.rect(-1,-1,1002,452);ctx.clip();
  for(const i of backToFront){
-  if(i===13){drawVerges(ctx);break}
   const [,,,w,h,t,delta]=planes[i];
-  ctx.drawImage(i<9?layers[i]:valleyLayers[i-9],(1000-w)/2-delta*pan,t,w,h);
+  const source=i<9?layers[i]:i<13?valleyLayers[i-9]:verges[i-13];
+  ctx.drawImage(source,(1000-w)/2-delta*pan,t,w,h);
  }
  ctx.lineWidth=6;ctx.strokeStyle='#27162288';ctx.shadowBlur=26;ctx.shadowColor='#24101c';ctx.strokeRect(-3,-3,1006,456);ctx.restore();
 }
@@ -1165,8 +1145,7 @@ vec4 backlight(vec4 ink,vec4 data,vec2 toward,vec3 halfLight,float halo,float le
  float transmit=leaf*halo*.19;
  return vec4(min(litInk,vec3(ink.a)),ink.a)*(1.-transmit);
 }
-// Normal and colour slices share a sampler. The unused bottom row of
-// the first normal slice encodes the front edge of the trail in pixels.
+// Normal and colour slices share a sampler.
 vec4 vergeLight(int i,vec2 at,vec2 dx,vec2 dy,vec3 toEye){
  float slice=float(i-13);
  vec4 flower=textureGrad(meadow,vec3(at,slice),dx,dy);
@@ -1270,23 +1249,12 @@ void main(){
  scene=over(aspen,scene);scene=over(pine,scene);
  if(lit)scene.rgb+=vec3(.80,.53,.22)*haze*(1.-scene.rgb)*.44;
  scene=over(road,scene);
- // The nearer plants slide past the trail faster. Follow its rolling
- // lip vertically and keep every leaf on the viewer's side of the dirt.
- vec2 stepX=dFdx(layerUV[13]),stepY=dFdy(layerUV[13]);
- if(layerUV[8].y>.24){
-  float edge=textureLod(meadow,vec3(layerUV[8].x,1.,2.),0.).r*255.;
-  float below=(layerUV[8].y*425.-edge)*(437./425.);
-  if(below>0.){
-   vec3 toEye=normalize(vec3(viewer.xy*vec2(1.,-1.)-(uv-.5)*vec2(1.6896,.8096),max(.35,viewer.z)));
-   for(int i=13;i<15;i++){
-    // Let a nearer bank rise into view more slowly when looking down.
-    float y=layerUV[i].y*144.+geometry[i].y+225.;
-    float roadY=273.+layerUV[8].y*437.;
-    float height=min(below,below+(y-roadY)*.7);
-    vec2 at=vec2(layerUV[i].x,clamp(height/144.,0.,.90));
-    if(height>0.)scene=over(vergeLight(i,at,stepX,stepY,toEye),scene);
-   }
-  }
+ // Project the whole bank, including the roots, at its own depth.
+ vec3 vergeEye=normalize(vec3(viewer.xy*vec2(1.,-1.)-(uv-.5)*vec2(1.6896,.8096),max(.35,viewer.z)));
+ for(int i=13;i<15;i++){
+  vec2 at=layerUV[i];
+  vec2 dx=dFdx(at),dy=dFdy(at);
+  if(at.y>0.)scene=over(vergeLight(i,at,dx,dy,vergeEye),scene);
  }
  vec2 inside=abs((uv-.5)*vec2(1056.,506.));
  if(inside.x>501.||inside.y>226.)scene=vec4(0.);
@@ -1353,7 +1321,6 @@ function program(gl,rim){
   gl.texSubImage3D(array,0,0,0,i,fw,fh,1,gl.RGBA,gl.UNSIGNED_BYTE,strip);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
   const {normal}=relief(13+i);
-  if(!i)for(let x=0;x<fw;x++)normal[((fh-1)*fw+x)*4]=Math.round(trailLip((x+.5)/fw));
   gl.texSubImage3D(array,0,0,0,i+2,fw,fh,1,gl.RGBA,gl.UNSIGNED_BYTE,normal);
  });
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
