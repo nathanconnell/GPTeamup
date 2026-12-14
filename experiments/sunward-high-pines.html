@@ -433,12 +433,12 @@ function relief(i){
   for(let x=0;x<w;x++){
    const k=row+x,j=4*k;
    const l=row+Math.max(0,x-1),r=row+Math.min(w-1,x+1);
-   const dx=(value[l]-value[r])*.004
-           +(mid[row+Math.max(0,x-3)]-mid[row+Math.min(w-1,x+3)])*.010
+   const dx=(value[l]-value[r])*.0032
+           +(mid[row+Math.max(0,x-3)]-mid[row+Math.min(w-1,x+3)])*.0076
            +(wide[row+Math.max(0,x-spread)]-wide[row+Math.min(w-1,x+spread)])*.009;
-   const dy=(value[up+x]-value[down+x])*.004
-           +(mid[above+x]-mid[below+x])*.010
-           +(wide[top+x]-wide[bottom+x])*.009;
+   const dy=(value[up+x]-value[down+x])*.0032
+           +(mid[above+x]-mid[below+x])*.0076
+           +(wide[top+x]-wide[bottom+x])*.0078;
    const norm=127/Math.sqrt(1+dx*dx+dy*dy);
    normal[j]=128+dx*norm;normal[j+1]=128+dy*norm;
    normal[j+2]=128+.495*(pixels[(row+Math.max(0,x-3))*4+3]-pixels[(row+Math.min(w-1,x+3))*4+3]);
@@ -521,20 +521,29 @@ uniform sampler2D sky,farHill,nearHill,foothillWoods,valley,trees,aspens,pines,p
 uniform sampler2D aspenRelief,pineRelief,trailRelief;
 uniform bool lit;
 uniform float reliefStrength;
-// Grazing skylight picks out broad facets even when the disk is directly behind
-// a trunk. Treat the reconstructed normal as a perturbation of a flat surface.
-vec3 modelSurface(vec4 ink,vec2 slope,vec2 toward,float strength){
- vec2 direction=normalize(vec2(-.54,-.74)+toward*.91);
- float nz=sqrt(max(.0,1.-dot(slope,slope)));
- float grazing=dot(slope,direction)+.28*(nz-1.);
- vec3 warm=ink.rgb*vec3(.37,.30,.20)+ink.a*vec3(.17,.114,.052);
- vec3 cool=ink.rgb*vec3(.49,.44,.31);
- float headroom=1.-.57*smoothstep(.52,.92,ink.r);
- return strength*reliefStrength*(headroom*warm*max(grazing,0.)+cool*min(grazing,0.));
+// Front-facing relief is independent of the solar disk. Tangent +Y points down
+// in the image, +Z out of the painting. Project each eye through the frame so a
+// broad reflection travels across the relief as the viewer leans or pans.
+uniform vec3 viewer;
+vec3 modelSurface(vec4 ink,vec2 slope,vec3 halfLight,float strength){
+ const vec3 key=vec3(-.670,-.542,.507);
+ vec3 N=vec3(slope,sqrt(max(.0,1.-dot(slope,slope))));
+ // Subtract the flat response to preserve the illustrator's original values.
+ float diffuse=max(0.,dot(N,key))-key.z;
+ float shine=max(0.,dot(N,halfLight));
+ float straight=halfLight.z;
+ vec2 gloss=vec2(shine,straight);
+ gloss*=gloss;gloss*=gloss;gloss*=gloss;gloss*=gloss;
+ float reflection=gloss.x-gloss.y;
+ vec3 warm=ink.rgb*vec3(.42,.35,.26)+ink.a*vec3(.16,.114,.067);
+ vec3 cool=ink.rgb*vec3(.54,.47,.36);
+ float headroom=1.-.60*smoothstep(.55,.94,ink.r);
+ vec3 light=warm*max(diffuse,0.)+vec3(.175,.151,.119)*ink.a*reflection;
+ return strength*reliefStrength*(headroom*light+cool*min(diffuse,0.));
 }
 vec4 over(vec4 a,vec4 b){return a+b*(1.-a.a);}
 const vec3 amber=vec3(1.,.60,.20);
-vec4 backlight(vec4 ink,vec4 data,vec2 toward,float halo,float leaves){
+vec4 backlight(vec4 ink,vec4 data,vec2 toward,vec3 halfLight,float halo,float leaves){
  vec4 detail=data*2.-1.;
 
  float rim=max(0.,dot(detail.zw,toward));
@@ -542,7 +551,7 @@ vec4 backlight(vec4 ink,vec4 data,vec2 toward,float halo,float leaves){
  float thin=clamp(dot(abs(detail.zw),vec2(.6))+1.-ink.a,0.,1.);
  float leaf=leaves*smoothstep(.075,.35,ink.r-ink.b)*thin;
  vec3 litInk=ink.rgb*vec3(.89,.90,.97)+vec3(.006,.006,.021)*ink.a;
- litInk+=modelSurface(ink,detail.xy,toward,mix(1.24,.52,leaves)*(1.-.72*leaf));
+ litInk+=modelSurface(ink,detail.xy,halfLight,mix(1.18,.50,leaves)*(1.-.72*leaf));
  litInk+=amber*ink.a*(rim*(.14+.19*halo)+leaf*(.09+.25*halo));
  float transmit=leaf*halo*.19;
  return vec4(min(litInk,vec3(ink.a)),ink.a)*(1.-transmit);
@@ -571,11 +580,15 @@ void main(){
   float radius=length(fromSun);
   vec2 dir=fromSun/max(1.,radius);
   float halo=1.-smoothstep(12.,205.,radius);
-  vec2 toward=normalize(-fromSun+vec2(.001,-66.));
+  // Finite sun radius softens the rim as a branch passes the center of the disk.
+  vec2 toward=-fromSun*inversesqrt(dot(fromSun,fromSun)+576.);
+  vec2 eyeXY=viewer.xy*vec2(1.,-1.)-(uv-.5)*vec2(1.6896,.8096);
+  vec3 toEye=normalize(vec3(eyeXY,max(.35,viewer.z)));
+  vec3 halfLight=normalize(toEye+vec3(-.670,-.542,.507));
   vec2 ax=dFdx(layerUV[6]),ay=dFdy(layerUV[6]);
-  if(aspen.a>.002)aspen=backlight(aspen,textureGrad(aspenRelief,layerUV[6],ax,ay),toward,halo,1.);
+  if(aspen.a>.002)aspen=backlight(aspen,textureGrad(aspenRelief,layerUV[6],ax,ay),toward,halfLight,halo,1.);
   vec2 px=dFdx(layerUV[7]),py=dFdy(layerUV[7]);
-  if(pine.a>.002)pine=backlight(pine,textureGrad(pineRelief,layerUV[7],px,py),toward,halo,.09);
+  if(pine.a>.002)pine=backlight(pine,textureGrad(pineRelief,layerUV[7],px,py),toward,halfLight,halo,.09);
   // Light shafts are soft painted wedges, clipped by the actual passing branches.
   // Two filtered alpha samples replace a full radial blur or a volumetric pass.
   float beam=.82*streak(dir.x,.61,.087)+.46*streak(dir.x,.75,.032)
@@ -598,7 +611,7 @@ void main(){
                   *(1.-.84*textureLod(pines,shadeUV[2],4.35).a);
 
    float edge=max(0.,dot(relief.zw,toward));
-   road.rgb=road.rgb*vec3(.98,.97,.99)+modelSurface(road,relief.xy,toward,.77*(1.-.54*edge));
+   road.rgb=road.rgb*vec3(.98,.97,.99)+modelSurface(road,relief.xy,halfLight,.82*(1.-.54*length(relief.zw)));
    road.rgb+=amber*edge*road.a*.14;
    road.rgb*=1.-shade*vec3(.34,.31,.16);
    road.rgb+=vec3(.005,.01,.043)*shade*road.a;
