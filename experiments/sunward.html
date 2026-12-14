@@ -176,8 +176,8 @@ function paintedBand(key,w,h){
 }
 // Transparent cutouts from a single 1536 × 1024 master.
 const trailsideCrops={
- trailsideFar:{scale:.48,groves:[[45,235,314,432,372],[453,283,638,433,369],[900,319,997,434,374],[1195,208,1491,432,371]]},
- trailsideNear:{scale:.39,groves:[[14,573,420,919,390],[486,698,715,919,385],[910,749,1048,918,391],[1129,566,1523,919,390]]}
+ trailsideFar:{scale:.48,groves:[[45,235,314,432,366,.159,1],[453,283,638,433,365,.37,1.26],[900,319,997,434,370,.61,1.2],[1195,208,1491,432,365,.838,1]]},
+ trailsideNear:{scale:.39,groves:[[14,573,420,919,383,.197,1],[486,698,715,919,367,.376,1.42],[910,749,1048,918,383,.64,1.28],[1129,566,1523,919,379,.787,1]]}
 };
 function trailsideBand(key,w,h){
  const {scale,groves}=trailsideCrops[key],c=document.createElement('canvas');
@@ -185,9 +185,9 @@ function trailsideBand(key,w,h){
  const g=c.getContext('2d');g.scale(1,2);
  const sx=treeMaster.naturalWidth/1536,sy=treeMaster.naturalHeight/1024;
  // Use each grove's original aspect ratio even as spacing follows the width of its plane.
- for(const [x0,y0,x1,y1,baseline] of groves){
-  const cw=x1-x0,ch=y1-y0;
-  g.drawImage(treeMaster,x0*sx,y0*sy,cw*sx,ch*sy,w*(x0+x1)/3072-cw*scale/2,baseline-ch*scale,cw*scale,ch*scale);
+ for(const [x0,y0,x1,y1,baseline,center,magnify] of groves){
+  const cw=x1-x0,ch=y1-y0,k=scale*magnify;
+  g.drawImage(treeMaster,x0*sx,y0*sy,cw*sx,ch*sy,w*center-cw*k/2,baseline-ch*k,cw*k,ch*k);
  }
  return c;
 }
