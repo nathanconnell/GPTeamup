@@ -43,6 +43,27 @@ input::-moz-range-thumb{width:18px;height:18px;border:1px solid var(--gold);back
 @media(max-height:470px) and (orientation:landscape){main{width:min(96vw,calc((100dvh - 70px)*2.087));min-width:0;padding:3px 0}nav{margin-top:6px}#status:not(.warning){display:none}}
 @media(max-width:960px){nav{gap:8px}.cluster{gap:4px}#rail{width:19vw}#room{padding:0 12px}}
 @media(max-width:760px){nav{flex-wrap:wrap;gap:8px}.cluster{gap:4px}#room{padding:0 12px}#rail{width:29vw}#status{font-size:12px}}
+#normal-control{display:flex;align-items:center;gap:9px;font-size:14px;color:#e8c695}
+#normal-control[hidden]{display:none}
+#normal-control.bypassed{opacity:.68}
+#normal-control .track{position:relative;display:flex;align-items:center;width:clamp(120px,12vw,190px)}
+#normal-control .track:before{content:'';position:absolute;inset:50% 10px auto;height:3px;background:linear-gradient(to right,#dfb473 var(--amount,50%),#635549 var(--amount,50%));border-radius:2px}
+#normal-control .track:after{content:'';position:absolute;left:50%;height:14px;width:1px;background:#ffd5949c}
+#normal-value{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums;color:#ffd590}
+@media(max-width:1200px){#normal-control{order:2}nav{row-gap:3px}#normal-control .track{width:clamp(120px,25vw,230px)}}
+@media(max-width:760px){#normal-control .track{width:clamp(130px,41vw,230px)}}
+@media(max-height:470px) and (orientation:landscape){
+ main:has(#normal-control:not([hidden])){width:min(96vw,calc((100dvh - 108px)*2.087))}
+ nav{position:relative;left:50%;transform:translateX(-50%);width:98vw;row-gap:2px}
+ #normal-control{order:2}#normal-control .track{width:140px}#rail{width:16vw}
+}
+@media(min-height:471px) and (max-height:640px) and (orientation:landscape){
+ main:has(#normal-control:not([hidden])){width:min(95vw,calc((100dvh - 140px)*2.087));padding:5px 0}
+ nav{margin-top:8px;row-gap:3px}
+}
+@media(min-width:1201px) and (max-width:1350px) and (min-height:641px){
+ nav:has(#normal-control:not([hidden])) #rail{width:16vw}
+}
 </style>
 </head>
 <body>
@@ -106,6 +127,11 @@ input::-moz-range-thumb{width:18px;height:18px;border:1px solid var(--gold);back
 <div id="switches" hidden><button type="button" id="sunlight" hidden aria-label="Sunlight" aria-pressed="true" title="Toggle sunlight"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M5 19l1.8-1.8M17.2 6.8 19 5"/></svg></button>
 <button type="button" id="relief" aria-pressed="true" title="Toggle normal maps on trees and trail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 16 7-11 5 8 3-5 5 8-10 4zM9 5l1 10 4-2m-4 2 2 5"/></svg>Relief</button>
 <button type="button" id="flashlight" aria-pressed="false" title="Aim a flashlight (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10v4l-2.5 3v6h-5v-6L7 12zM7 11h10M12 2v3M5 3l1.8 2M19 3l-1.8 2"/></svg>Flashlight</button></div>
+<div id="normal-control" hidden>
+<label for="normal-strength">Normal strength</label>
+<div class="track"><input type="range" id="normal-strength" min="0" max="200" value="100" step="1" title="Normal map strength"></div>
+<output id="normal-value" for="normal-strength">100%</output>
+</div>
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
 <div id="status" role="status">Opening the window…</div>
@@ -278,6 +304,174 @@ flatModel[14]=-1.5;
 flatProjection[0]=2/1.6896;flatProjection[5]=2/.8096;flatProjection[10]=.1;
 const flatView={projectionMatrix:flatProjection,transform:{position:{x:0,y:0,z:0},inverse:{matrix:identity}}};
 const sunButton=$('sunlight'),reliefButton=$('relief');
+// One setting for the browser and the room. Relief can bypass it without
+// changing the selected value. Adjusting the slider turns relief back on.
+const normalInput=$('normal-strength'),normalValue=$('normal-value');
+let normalPercent=100;
+function syncNormal(){
+ normalInput.value=normalPercent;
+ normalInput.parentElement.style.setProperty('--amount',normalPercent/2+'%');
+ normalValue.textContent=normalPercent+'%';
+ normalInput.setAttribute('aria-valuetext',normalPercent+' percent');
+ $('normal-control').classList.toggle('bypassed',!reliefOn);
+ reliefButton.setAttribute('aria-pressed',String(reliefOn));
+}
+function changeNormal(n){
+ n=Math.max(0,Math.min(200,Math.round(n)));
+ if(n===normalPercent&&reliefOn)return;
+ normalPercent=n;reliefOn=true;syncNormal();
+ if(!session)wake();
+}
+normalInput.oninput=()=>changeNormal(normalInput.valueAsNumber);
+syncNormal();
+
+// A small quad below the landscape, in the same coordinate system as its
+// frame. A unit on the panel canvas is one millimeter in the room.
+const meter={width:1024,height:120,down:497,left:320,right:852};
+const pointers=new Float32Array(4);
+function drawMeter(c){
+ const g=c.getContext('2d'),{left,right,width,height}=meter;
+ const x=left+(right-left)*normalPercent/200;
+ g.clearRect(0,0,width,height);
+ const panel=g.createLinearGradient(0,0,0,height);
+ panel.addColorStop(0,'#24262b');panel.addColorStop(1,'#101820');
+ g.fillStyle=panel;g.strokeStyle='#bd935e';g.lineWidth=2;
+ g.beginPath();g.roundRect(2,2,width-4,height-4,44);g.fill();g.stroke();
+ g.textBaseline='middle';g.fillStyle='#ffe4b9';g.font='500 32px system-ui';
+ g.textAlign='left';g.fillText(reliefOn?'Normal strength':'Relief off',40,60,242);
+ g.fillStyle=reliefOn?'#ffcf8d':'#bcb5ae';g.textAlign='right';
+ g.font='600 34px system-ui';g.fillText(normalPercent+'%',width-38,60);
+ function line(x1,y1,x2,y2,size,color){
+  g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.lineWidth=size;
+  g.lineCap='round';g.strokeStyle=color;g.stroke();
+ }
+ line(left,60,right,60,8,'#5c5246');
+ line(left,60,x,60,8,reliefOn?'#e5af68':'#918479');
+ const mid=(left+right)/2;
+ line(mid,35,mid,43,3,'#ebc384');line(mid,77,mid,85,3,'#ebc384');
+ for(const [r,color] of [[23,'#12151a'],[20,'#f2c382'],[16,'#473329'],[11,reliefOn?'#ffdc9a':'#aa9983']]){
+  g.fillStyle=color;g.beginPath();g.arc(x,60,r,0,2*Math.PI);g.fill();
+ }
+}
+// Only upload a new face when the number or bypass state changes. Hover
+// pointers are uniforms, so tracking alone does not repaint the texture.
+function meterRenderer(gl){
+ const face=sheet(meter.width,meter.height);
+ const p=linkProgram(gl,`#version 300 es
+ uniform mat4 model,eye,proj;
+ uniform vec3 box;
+ out vec2 uv;
+ void main(){
+  uv=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
+  vec2 xy=(uv-.5)*box.xy+vec2(0.,box.z);
+  gl_Position=proj*eye*model*vec4(xy*vec2(.001,-.001),0.,1.);
+ }`,`#version 300 es
+ precision highp float;
+ uniform sampler2D face;
+ uniform vec4 dots;
+ in vec2 uv;out vec4 frag;
+ void main(){
+  vec4 c=texture(face,uv);
+  vec2 xy=uv*vec2(textureSize(face,0));
+  float d=min(length(xy-dots.xy),length(xy-dots.zw));
+  c=mix(c,vec4(.04,.14,.16,1.),1.-smoothstep(10.,12.,d));
+  frag=mix(c,vec4(.68,1.,.95,1.),1.-smoothstep(5.,8.,d));
+ }`);
+ const loc=k=>gl.getUniformLocation(p,k);
+ const u=['model','eye','proj','dots'].map(loc);
+ const tex=gl.createTexture();gl.activeTexture(gl.TEXTURE0+14);
+ gl.bindTexture(gl.TEXTURE_2D,tex);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.useProgram(p);gl.uniform1i(loc('face'),14);
+ gl.uniform3f(loc('box'),meter.width,meter.height,meter.down);
+ let lastKey=-1;
+ return {
+  draw(model,v){
+   gl.useProgram(p);
+   const key=normalPercent+(reliefOn?0:201);
+   if(lastKey!==key){
+    drawMeter(face);gl.activeTexture(gl.TEXTURE0+14);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+    if(lastKey<0)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,face);
+    else gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,face);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);lastKey=key;
+   }
+   gl.uniformMatrix4fv(u[0],false,model);gl.uniformMatrix4fv(u[1],false,v.transform.inverse.matrix);
+   gl.uniformMatrix4fv(u[2],false,v.projectionMatrix);gl.uniform4fv(u[3],pointers);
+   gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  },
+  release(){gl.deleteTexture(tex);gl.deleteProgram(p)}
+ };
+}
+function meterHit(frame,space,model,input){
+ if(!model||!input?.targetRaySpace||!frame||input.targetRayMode==='gaze')return null;
+ const pose=frame.getPose(input.targetRaySpace,space);
+ if(!pose)return null;
+ const m=pose.transform.matrix;
+ const x=m[12]-model[12],z=m[14]-model[14];
+ const dz=m[8]*model[8]+m[10]*model[10];
+ if(dz<.04)return null;
+ const t=(x*model[8]+z*model[10])/dz;
+ if(t<=0)return null;
+ const u=1000*((x-t*m[8])*model[0]+(z-t*m[10])*model[2])+meter.width/2;
+ const v=1000*(model[13]-m[13]+t*m[9])-meter.down+meter.height/2;
+ return {u,v,inside:u>=0&&u<=meter.width&&v>=0&&v<=meter.height};
+}
+function slideAt(u){
+ const n=200*(u-meter.left)/(meter.right-meter.left);
+ changeNormal(Math.abs(n-100)<3?100:n);
+}
+function meterInput(xr,space,currentModel){
+ const used=new WeakSet();
+ let owner=null;
+ function begin(e){
+  const input=e.inputSource;
+  used.delete(input);
+  const h=meterHit(e.frame,space,currentModel(),input);
+  if(!h?.inside)return false;
+  // Consume clicks on the entire panel so pinching its label doesn't
+  // accidentally recenter or turn the torch on.
+  used.add(input);
+  if(!owner&&h.u>=meter.left-45&&h.u<=meter.right+45){
+   owner=input;slideAt(h.u);
+  }
+  return true;
+ }
+ xr.onselectstart=begin;
+ xr.onselectend=e=>{if(e.inputSource===owner)owner=null};
+ return {
+  consumed(e){
+   if(!e?.inputSource)return false;
+   if(used.delete(e.inputSource))return true;
+   // Some pointer sources deliver just a single select.
+   if(!owner&&begin(e)){used.delete(e.inputSource);owner=null;return true}
+   return false;
+  },
+  update(frame){
+   pointers.fill(-100);
+   if(xr.visibilityState!=='visible'){owner=null;return}
+   let held=false;
+   for(const source of xr.inputSources){
+    if(source===owner)held=true;
+    const h=meterHit(frame,space,currentModel(),source);
+    if(!h)continue;
+    const active=source===owner;
+    if(active)slideAt(h.u);
+    if(h.inside||active){
+     const i=source.handedness==='left'?0:2;
+     pointers[i]=Math.max(10,Math.min(meter.width-10,h.u));
+     pointers[i+1]=Math.max(10,Math.min(meter.height-10,h.v));
+    }
+   }
+   if(!held)owner=null;
+   if(owner?.handedness==='right'||pointers[2]>=0)beam.active=false;
+  }
+ };
+}
+
 // The pointer aims through the window. In room view the right input source
 // supplies its own ray, expressed in the fixed frame, shared by both eyes.
 const flashlight=$('flashlight');
@@ -300,7 +494,7 @@ function updateControls(){
  flashlight.setAttribute('aria-pressed',String(pointerTorch));
  stage.classList.toggle('aiming',pointerTorch);
  reliefButton.disabled=!lightEnabled&&!pointerTorch;
- reliefButton.setAttribute('aria-pressed',String(reliefOn));
+ syncNormal();
  say(pointerTorch?'Aim at the nearest trees or trail. Pan with the slider. Toggle Relief to compare.':roomHint||hint);
 }
 flashlight.onclick=()=>{
@@ -331,7 +525,7 @@ function trackRight(frame,space,model,sources){
 
 reliefButton.onclick=()=>{
  reliefOn=!reliefOn;
- reliefButton.setAttribute('aria-pressed',String(reliefOn));
+ syncNormal();
  if(!session)paint();
 };
 sunButton.onclick=()=>{
@@ -353,7 +547,7 @@ async function prepare(){
   if(!desktopGL)throw Error('Using canvas fallback');
   const rim=await frameArt();
   renderer=program(desktopGL,rim);
-  sunButton.hidden=false;$('switches').hidden=false;
+  sunButton.hidden=false;$('switches').hidden=false;$('normal-control').hidden=false;
   if(window.ResizeObserver)new ResizeObserver(sizeView).observe(stage);
   view.addEventListener('webglcontextlost',e=>{e.preventDefault();renderer=null});
   view.addEventListener('webglcontextrestored',()=>{
@@ -412,6 +606,7 @@ for(const [el,dir] of [[$('left'),-1],[$('right'),1]]){
 }
 window.onkeydown=e=>{
  if(e.altKey||e.ctrlKey||e.metaKey||session)return;
+ if(e.target===normalInput&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
  if(!e.repeat&&renderer&&e.key.toLowerCase()==='f'){flashlight.click();return}
  if(!e.repeat&&renderer&&e.key.toLowerCase()==='r'){reliefButton.click();return}
  if(['ArrowRight','ArrowLeft','a','d','A','D'].includes(e.key)){
@@ -629,7 +824,10 @@ uniform vec3 lampAxis;
 uniform float distanceToPlane[9];
 // Reconstruct the original unit normal after filtering.
 vec3 surfaceNormal(vec2 slope){
- return vec3(slope,sqrt(max(0.,1.-dot(slope,slope))));
+ vec3 n=vec3(slope,sqrt(max(0.,1.-dot(slope,slope))));
+ if(reliefStrength==1.)return n;
+ if(reliefStrength==0.)return vec3(0.,0.,1.);
+ return normalize(vec3(n.xy*reliefStrength,n.z));
 }
 // Intersect the eye ray with this artwork plane in meters relative to the frame.
 // Evaluate the beam at that point, before compositing the nearer silhouettes.
@@ -651,7 +849,7 @@ vec3 torchLight(int i,vec4 paint,vec2 slope,vec3 toEye,vec2 material){
  // Neither the distant grove nor the valley has a normal map.
  if(i==5)return power*(.20*paint.rgb+vec3(.08,.065,.04)*paint.a);
  power*=(i==7?1.14:(i==8?.91:1.04));
- vec3 n=surfaceNormal(slope*reliefStrength);
+ vec3 n=surfaceNormal(slope);
  // Focus the light near the hit point so aiming across a groove sweeps
  // its highlight from lip to lip, even if the wrist pivots in one place.
  vec3 L=normalize(-lampAxis-1.55*radial/width);
@@ -665,7 +863,7 @@ vec3 torchLight(int i,vec4 paint,vec2 slope,vec3 toEye,vec2 material){
  // remaining headroom, especially on yellow grass and sunlit dirt.
  vec3 tone=clamp(paint.rgb/max(.001,paint.a),0.,1.);
  vec3 bounce=vec3(.72,.66,.57)*tone+vec3(.055,.045,.032);
- vec3 gloss=vec3(.89,.79,.66)*weight*lobe*reliefStrength;
+ vec3 gloss=vec3(.89,.79,.66)*weight*lobe*min(reliefStrength,1.);
  vec3 light=bounce*diffuse+gloss;
  return power*paint.a*light*(1.-.91*tone);
 }
@@ -683,7 +881,7 @@ vec3 modelSurface(vec4 ink,vec2 slope,vec3 halfLight,float strength,vec2 materia
  vec3 cool=ink.rgb*vec3(.54,.47,.36);
  float headroom=1.-.60*smoothstep(.55,.94,ink.r);
  vec3 light=warm*max(diffuse,0.)+vec3(.23,.191,.15)*ink.a*reflection;
- return strength*reliefStrength*(headroom*light+cool*min(diffuse,0.));
+ return strength*step(.001,reliefStrength)*(headroom*light+cool*min(diffuse,0.));
 }
 vec4 over(vec4 a,vec4 b){return a+b*(1.-a.a);}
 const vec3 amber=vec3(1.,.60,.20);
@@ -799,7 +997,7 @@ async function frameArt(){
  const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(el));
  await im.decode();return im;
 }
-function program(gl,rim){
+function linkProgram(gl,vertex,fragment){
  const p=gl.createProgram();
  for(const [type,code] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
   const shader=gl.createShader(type);
@@ -809,6 +1007,10 @@ function program(gl,rim){
  }
  gl.linkProgram(p);
  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+ return p;
+}
+function program(gl,rim){
+ const p=linkProgram(gl,vertex,fragment);
  gl.useProgram(p);
  const loc=k=>gl.getUniformLocation(p,k);
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
@@ -847,13 +1049,14 @@ function program(gl,rim){
  const u=Object.fromEntries(['model','proj','eye','viewer','offset','lit','reliefStrength','lamp','lampAxis'].map(k=>[k,loc(k)]));
  return {
   draw(model,v,offset){
+   gl.useProgram(p);
    gl.uniformMatrix4fv(u.model,false,model);
    gl.uniformMatrix4fv(u.proj,false,v.projectionMatrix);
    gl.uniformMatrix4fv(u.eye,false,v.transform.inverse.matrix);
    const q=v.transform.position,x=q.x-model[12],z=q.z-model[14];
    gl.uniform3f(u.viewer,x*model[0]+z*model[2],q.y-model[13],x*model[8]+z*model[10]);
    gl.uniform1f(u.offset,offset);gl.uniform1i(u.lit,lightEnabled?1:0);
-   gl.uniform1f(u.reliefStrength,reliefOn?1:0);
+   gl.uniform1f(u.reliefStrength,reliefOn?normalPercent/100:0);
    gl.uniform4f(u.lamp,beam.origin[0],beam.origin[1],beam.origin[2],beam.active?1:0);
    gl.uniform3fv(u.lampAxis,beam.axis);
    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
@@ -870,9 +1073,9 @@ async function enter(){
  let xr;
  try{
   xr=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['hand-tracking']});session=xr;
-  let origin,prev=0;roomTorch=pointerTorch;beam.active=false;
+  let origin,panel,prev=0;roomTorch=pointerTorch;beam.active=false;
   xr.addEventListener('end',()=>{
-   session=null;pointerRay();updateControls();room.disabled=false;hold=0;last=0;sizeView();set(pan,true);
+   panel?.release();session=null;pointerRay();updateControls();room.disabled=false;hold=0;last=0;sizeView();set(pan,true);
   },{once:true});
   room.disabled=true;
   const gl=desktopGL;
@@ -882,12 +1085,15 @@ async function enter(){
   const baseLayer=new XRWebGLLayer(xr,gl,{alpha:true,depth:false,stencil:false});
   xr.updateRenderState({baseLayer});
   if(!renderer)throw Error("Graphics context is recovering");
+  panel=meterRenderer(gl);
+  const adjust=meterInput(xr,space,()=>origin);
   xr.onselect=e=>{
+   if(adjust.consumed(e))return;
    if(e?.inputSource?.handedness==='right')roomTorch=!roomTorch;
    else{origin=null;target=pan=0}
   };
   xr.onsqueeze=e=>{
-   if(e.inputSource.handedness==='right')reliefOn=!reliefOn;
+   if(e.inputSource.handedness==='right'){reliefOn=!reliefOn;syncNormal()}
   };
   space.onreset=()=>origin=null;
   function draw(t,frame){
@@ -898,6 +1104,7 @@ async function enter(){
    if(!origin)origin=anchor(pose.transform);
    if(xr.visibilityState==='visible')trackRight(frame,space,origin,xr.inputSources);
    else beam.active=false;
+   adjust.update(frame);
    let stick=0;
    if(xr.visibilityState==='visible')for(const input of xr.inputSources){
     const axes=input.gamepad?.axes;
@@ -910,7 +1117,7 @@ async function enter(){
    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
    for(const v of pose.views){
     const r=baseLayer.getViewport(v);gl.viewport(r.x,r.y,r.width,r.height);
-    if(renderer)renderer.draw(origin,v,pan);
+    if(renderer){renderer.draw(origin,v,pan);panel.draw(origin,v)}
    }
   }
   xr.requestAnimationFrame(draw);
