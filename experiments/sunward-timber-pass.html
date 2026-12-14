@@ -303,77 +303,95 @@ function passTree(g,[which,x,y,h,flip]){
 }
 // Keep the near end of the timber work at the same grade as the old
 // road. Blend across existing turf, before the first riser.
-// Side elevation in the road plane. The six centres follow one straight
-// run along +X, with a constant Z and a constant rise to the upper trail.
+// Lay the original six painted sleepers into the bank in side elevation.
+// The walking line stays on the road plane, with a level run per riser.
 const stairRun={x:114,bottom:198,count:6,going:35,rise:15};
 function sideSteps(g){
  const {x,bottom,count,going,rise}=stairRun;
- const start=bottom-rise,finish=bottom-count*rise;
- const end=x+count*going;
- // Texture coordinates in the original 1983 x 793 trail painting.
- const patch=(sx,sy,w,h,tx,ty,tw,th)=>{
-  const u=trailArt.width/1983,v=trailArt.height/793;
-  g.drawImage(trailArt,sx*u,sy*v,w*u,h*v,tx,ty,tw,th);
+ const top=bottom-rise-9,end=x+count*going;
+ const scaleX=trailArt.width/1983,scaleY=trailArt.height/793;
+ const patch=(l,t,w,h,dx,dy,dw,dh)=>{
+  g.drawImage(trailArt,l*scaleX,t*scaleY,w*scaleX,h*scaleY,dx,dy,dw,dh);
  };
- const polygon=(color,points)=>{
-  g.beginPath();for(const p of points)g.lineTo(...p);
-  g.closePath();g.fillStyle=color;g.fill();
- };
- // Establish the stepped skyline against the trees. The original painted
- // overhang is inside this area, below the new stepped trail profile.
+ // Keep the turf and roots from the near edge of the original flight.
+ // The bank follows its own shallow pitch between the two landings.
  g.save();
- g.beginPath();g.moveTo(x-2,50);g.lineTo(end-1,50);
+ g.imageSmoothingQuality='high';
+ const bank=sheet(248,147),p=bank.getContext('2d');
+ for(let j=0;j<248;j++){
+  const u=j/247,sx=495+u*275;
+  const sy=395-162*u;
+  p.drawImage(trailArt,(sx-.65)*scaleX,sy*scaleY,1.3*scaleX,309*scaleY,j,0,1,147);
+ }
+ // Mask out the old receding silhouette, leaving a low grassy shoulder.
+ g.save();
+ g.beginPath();g.moveTo(x+1,46);g.lineTo(end,46);g.lineTo(end,99);
+ g.lineTo(x+1,190);g.closePath();g.clip();
+ g.clearRect(x+1,46,end-x-1,147);
+ g.restore();
+ g.save();
+ g.translate(102,190);g.transform(1,-rise/going,0,1,0,0);
+ // Keep a narrow shoulder of soil and grass behind the sleepers.
+ g.clip(new Path2D('M8 12 L15 -28 L221 -28 L222 14 L213 42 L75 51 L33 31Z'));
+ patch(5,295,187,102,5,-15,97,45);
+ patch(748,107,331,120,88,-22,146,46);
+ patch(745,232,285,85,13,4,216,36);
+ g.fillStyle='rgba(52,30,12,.39)';g.fillRect(12,5,209,30);
+ g.restore();
+ // Let the path-side grasses peek out above the back of the steps.
+ const tuft=(l,b,w,h)=>g.drawImage(meadowArt,0,334,186,149,l,b-h,w,h);
+ tuft(105,188,25,23);
+ tuft(158,173,15,16);
+ tuft(183,158,30,23);
+ tuft(232,135,20,12);
+ tuft(277,118,22,20);
+ tuft(309,101,23,18);
+ // Crop each log individually from the master. Preserve the worn top
+ // corner, a length of bark and the end grain, all at one scale.
+ const logs=[
+  [380,349,450,502,390,14],
+  [431,318,502,553,358,15],
+  [476,287,552,600,326,13],
+  [531,256,596,651,294,16],
+  [592,227,654,702,265,14],
+  [637,201,705,735,230,12]
+ ];
  for(let n=count-1;n>=0;n--){
-  const y=start-n*rise-10;
-  g.lineTo(x+(n+1)*going,y);g.lineTo(x+n*going,y);
- }
- g.lineTo(x-2,start-10);g.closePath();g.clip();g.clearRect(x-3,50,220,144);
- g.restore();
- // Use the grass and exposed roots beneath the landing to carry the
- // hillside down to the foot of the flight.
- g.save();
- g.clip(new Path2D('M114 203 L297 118 324 110 324 127 311 139 300 155 284 171 260 191 230 208 215 212 193 216 155 220 129 215 114 212Z'));
- g.translate(x,205);g.transform(1,-.427,0,1,0,0);
- patch(744,221,281,151,-2,0,115,78);
- patch(748,221,316,151,113,0,113,78);
- g.restore();
- // Seat each tread against the diagonal beam, level with the trail
- // where it meets the first and last step.
- for(let n=0;n<count;n++){
-  polygon('#49261a',[[x+n*going,start-n*rise-3],[x+(n+1)*going,start-n*rise-3],[x+(n+1)*going,start-n*rise+10],[x+n*going,start-n*rise+24]]);
- }
- // A diagonally seated oak stringer under the treads.
- g.save();
- g.translate(x+1,bottom-3);g.transform(1,-rise/going,0,1,0,0);
- g.fillStyle='#281819';g.fillRect(-1,-3,209,16);
- patch(275,359,166,20,0,0,207,11);
- g.fillStyle='#ad6130';g.fillRect(0,10,207,1.5);
- g.restore();
- const timbers=[[275,360,163,20],[344,330,149,18],[403,295,135,20],[456,264,145,18],[525,234,134,18],[594,206,109,15]];
- for(let n=0;n<count;n++){
-  const l=x+n*going,y=start-n*rise;
-  g.save();g.translate(l,y);
-  // Level boards from edge to edge. A narrow bright bevel catches the sun.
-  polygon('#382020',[[-1,-10],[going,-10],[going,10],[0,10],[-1,8]]);
-  patch(...timbers[n],0,-1,going-1,10);
-  patch(...timbers[(n+3)%count],0,-10,going,10);
-  g.fillStyle='rgba(231,136,54,.58)';g.fillRect(0,-10,going,10);
-  g.fillStyle='#603319';g.fillRect(0,-6,going,1);
-  g.fillStyle='#eca94e';g.fillRect(0,-5,going,1);
-  g.fillStyle='#ffce71';g.fillRect(-1,-1.5,going+1,2);
-  g.fillStyle='#572b1c';g.fillRect(-1,0,1,9);
-  g.fillStyle='#2a1815';g.fillRect(going-1,0,1,9);
-  g.fillStyle='#eda85b';g.fillRect(0,1,1,7);
-  for(const u of [5,going-6]){
-   g.fillStyle='#301918';g.beginPath();g.arc(u,4,1.5,0,Math.PI*2);g.fill();
-   g.fillStyle='#eaac64';g.fillRect(u-.6,3,1,.8);
-  }
+  const [l,t,j,r,b,cap]=logs[n];
+  const h=b-t,face=going+2-cap;
+  g.save();
+  g.translate(x+going*n,top-rise*n);
+  // Contact shadow under the sleeper where the earth meets the wood.
+  g.save();g.translate(17,16);g.scale(23,8);
+  const shade=g.createRadialGradient(0,0,.22,0,0,1);
+  shade.addColorStop(0,'#190e10ed');shade.addColorStop(1,'#200f0900');
+  g.fillStyle=shade;g.fillRect(-1,-1,2,2);g.restore();
+  const profile=new Path2D('M0 3 Q0 0 4 0 L21 .3 Q34 -1 36 1 Q38 7 36 14 L32 17 Q28 19 19 16 L2 16 Q-1 13 0 3Z');
+  g.clip(profile);
+  g.fillStyle='#392010';g.fillRect(-1,-1,40,21);
+  patch(l,t,j-l+2,(n?logs[n-1][1]:385)-t,0,0,face+1,16);
+  patch(j,t,r-j,h,face,0,cap,18);
   g.restore();
  }
- // A few tufts from the verge soften the join with the bank.
- g.save();g.imageSmoothingQuality='high';
- for(const [l,b,w,h] of [[104,211,23,16],[120,212,13,10],[173,190,15,11],[279,144,22,14],[295,137,11,9]]){
-  g.drawImage(meadowArt,0,334,186,164,l,b-h,w,h);
+ // Spills of grass, daisies and loose stones in front of the log ends.
+ g.save();
+ g.translate(102,190);g.transform(1,-rise/going,0,1,0,0);
+ // Feather the roots into the existing rock without doubling the logs.
+ const feather=(x0,y0,x1,y1,a,b)=>{
+  const grad=p.createLinearGradient(x0,y0,x1,y1);
+  grad.addColorStop(0,a);grad.addColorStop(1,b);
+  p.fillStyle=grad;p.fillRect(0,0,248,147);
+ };
+ p.globalCompositeOperation='destination-in';
+ feather(0,0,28,0,'#0000','#000');
+ feather(204,0,242,0,'#000','#0000');
+ feather(0,53,0,76,'#000','#0000');
+ feather(0,0,0,5,'#0000','#000');
+ g.drawImage(bank,0,15);
+ g.restore();
+ // A few clumps from the wayside catch the near edges of the logs.
+ for(const [l,b,w,h] of [[102,206,25,22],[121,204,16,16],[172,185,25,22],[206,167,20,17],[267,142,27,21],[303,130,17,16]]){
+  tuft(l,b,w,h);
  }
  g.restore();
 }
