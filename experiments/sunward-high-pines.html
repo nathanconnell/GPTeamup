@@ -20,8 +20,12 @@ nav{margin-top:21px;gap:14px;min-height:50px}
 .cluster{gap:10px}
 button,input{font:inherit;color:inherit;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
 button{min-width:46px;height:46px;display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid var(--line);border-radius:99px;background:#161c21;color:#e8c695;transition:background .15s,border-color .15s}
-#sunlight[aria-pressed=true]{background:#442a1c;border-color:#d29851;color:#ffda8c}
-#sunlight[aria-pressed=false]{color:#aba59e}
+#relief[aria-pressed=true],#sunlight[aria-pressed=true]{background:#442a1c;border-color:#d29851;color:#ffda8c}
+#relief[aria-pressed=false],#sunlight[aria-pressed=false]{color:#aba59e}
+#relief{font-size:14px;padding:0 15px;gap:7px}
+#relief:disabled{opacity:.45;cursor:default}
+#switches{display:flex;gap:8px}
+#switches[hidden]{display:none}
 button[hidden]{display:none}
 button:hover,button:active{border-color:#e4b874;background:#382c24}
 button:active{background:#593f28}
@@ -35,7 +39,7 @@ input::-moz-range-thumb{width:18px;height:18px;border:1px solid var(--gold);back
 #room{font-size:14px;padding:0 18px}
 #status{margin:5px auto 0;color:#c9beac;text-align:center;line-height:1.35;font-size:13px;letter-spacing:.015em}
 @media(max-height:470px) and (orientation:landscape){main{width:min(96vw,calc((100dvh - 70px)*2.087));min-width:0;padding:3px 0}nav{margin-top:6px}#status:not(.warning){display:none}}
-@media(max-width:560px){nav{flex-wrap:wrap;gap:8px}.cluster{gap:4px}#room{padding:0 12px}#rail{width:29vw}#status{font-size:12px}}
+@media(max-width:760px){nav{flex-wrap:wrap;gap:8px}.cluster{gap:4px}#room{padding:0 12px}#rail{width:29vw}#status{font-size:12px}}
 </style>
 </head>
 <body>
@@ -96,7 +100,8 @@ input::-moz-range-thumb{width:18px;height:18px;border:1px solid var(--gold);back
 <button type="button" id="right" title="Pan right" aria-label="Pan right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 <button type="button" id="reset" title="Center view" aria-label="Center view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.25"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="2.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button>
-<button type="button" id="sunlight" hidden aria-label="Sunlight" aria-pressed="true" title="Toggle sunlight"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M5 19l1.8-1.8M17.2 6.8 19 5"/></svg></button>
+<div id="switches" hidden><button type="button" id="sunlight" hidden aria-label="Sunlight" aria-pressed="true" title="Toggle sunlight"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M5 19l1.8-1.8M17.2 6.8 19 5"/></svg></button>
+<button type="button" id="relief" aria-pressed="true" title="Toggle normal maps on trees and trail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 16 7-11 5 8 3-5 5 8-10 4zM9 5l1 10 4-2m-4 2 2 5"/></svg>Relief</button></div>
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
 <div id="status" role="status">Opening the window…</div>
@@ -262,15 +267,21 @@ function cut(){
  }
 }
 // Reuse one WebGL context, texture set and shader in the browser and in room view.
-let desktopGL=null,renderer=null,ctx=null,lightEnabled=true;
+let desktopGL=null,renderer=null,ctx=null,lightEnabled=true,reliefOn=true;
 const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 const flatModel=identity.slice(),flatProjection=identity.slice();
 flatModel[14]=-1.5;
 flatProjection[0]=2/1.6896;flatProjection[5]=2/.8096;flatProjection[10]=.1;
 const flatView={projectionMatrix:flatProjection,transform:{position:{x:0,y:0,z:0},inverse:{matrix:identity}}};
-const sunButton=$('sunlight');
+const sunButton=$('sunlight'),reliefButton=$('relief');
+reliefButton.onclick=()=>{
+ reliefOn=!reliefOn;
+ reliefButton.setAttribute('aria-pressed',String(reliefOn));
+ if(!session)paint();
+};
 sunButton.onclick=()=>{
  lightEnabled=!lightEnabled;
+ reliefButton.disabled=!lightEnabled;
  sunButton.setAttribute('aria-pressed',String(lightEnabled));
  if(!session)paint();
 };
@@ -287,7 +298,7 @@ async function prepare(){
   if(!desktopGL)throw Error('Using canvas fallback');
   const rim=await frameArt();
   renderer=program(desktopGL,rim);
-  sunButton.hidden=false;
+  sunButton.hidden=false;$('switches').hidden=false;
   if(window.ResizeObserver)new ResizeObserver(sizeView).observe(stage);
   view.addEventListener('webglcontextlost',e=>{e.preventDefault();renderer=null});
   view.addEventListener('webglcontextrestored',()=>{
@@ -378,6 +389,29 @@ art.src='data:image/webp;base64,UklGRoSaCABXRUJQVlA4IHiaCABwBxGdASrmBOYEPh0MhEGh
 // The cutouts are the only source of geometry. Bake a small tangent normal map
 // for each close plane at load time. RG stores signed slopes from painted value,
 // BA stores the outward edge direction from the alpha mask for warm rim light.
+// Separable box filter. Bake broad shapes at load time so a full render still
+// uses the same three textures and the same number of samples.
+function soften(field,w,h,r){
+ const tmp=new Float32Array(w*h),out=new Float32Array(w*h),side=2*r+1;
+ for(let y=0;y<h;y++){
+  const row=y*w;
+  let sum=field[row]*(r+1);
+  for(let x=1;x<=r;x++)sum+=field[row+x];
+  for(let x=0;x<w;x++){
+   tmp[row+x]=sum/side;
+   sum+=field[row+Math.min(w-1,x+r+1)]-field[row+Math.max(0,x-r)];
+  }
+ }
+ for(let x=0;x<w;x++){
+  let sum=tmp[x]*(r+1);
+  for(let y=1;y<=r;y++)sum+=tmp[y*w+x];
+  for(let y=0;y<h;y++){
+   out[y*w+x]=sum/side;
+   sum+=tmp[Math.min(h-1,y+r+1)*w+x]-tmp[Math.max(0,y-r)*w+x];
+  }
+ }
+ return out;
+}
 function relief(i){
  const src=layers[i],w=Math.min(src.width,landscape[i][3]),h=Math.min(src.height,landscape[i][4]);
  const c=sheet(w,h),g=c.getContext('2d',{willReadFrequently:true});
@@ -386,15 +420,25 @@ function relief(i){
  const value=new Uint8Array(w*h);
  for(let k=0;k<value.length;k++){
   const j=k*4;
-  value[k]=(pixels[j]*3+pixels[j+1]*4+pixels[j+2])>>3;
+  const tone=(pixels[j]*3+pixels[j+1]*4+pixels[j+2])*.125;
+  value[k]=pixels[j+3]*(.30+.70*tone/255);
  }
+ // Fine marks, clusters of brushstrokes, and the rounded volume inside silhouettes.
+ const mid=soften(value,w,h,2),wide=soften(mid,w,h,i===8?5:10);
+ const spread=i===8?5:9;
  for(let y=0;y<h;y++){
+  const top=Math.max(0,y-spread)*w,bottom=Math.min(h-1,y+spread)*w;
   const row=y*w,up=Math.max(0,y-1)*w,down=Math.min(h-1,y+1)*w;
   const above=Math.max(0,y-3)*w,below=Math.min(h-1,y+3)*w;
   for(let x=0;x<w;x++){
    const k=row+x,j=4*k;
    const l=row+Math.max(0,x-1),r=row+Math.min(w-1,x+1);
-   const dx=(value[l]-value[r])*.008,dy=(value[up+x]-value[down+x])*.008;
+   const dx=(value[l]-value[r])*.004
+           +(mid[row+Math.max(0,x-3)]-mid[row+Math.min(w-1,x+3)])*.010
+           +(wide[row+Math.max(0,x-spread)]-wide[row+Math.min(w-1,x+spread)])*.009;
+   const dy=(value[up+x]-value[down+x])*.004
+           +(mid[above+x]-mid[below+x])*.010
+           +(wide[top+x]-wide[bottom+x])*.009;
    const norm=127/Math.sqrt(1+dx*dx+dy*dy);
    normal[j]=128+dx*norm;normal[j+1]=128+dy*norm;
    normal[j+2]=128+.495*(pixels[(row+Math.max(0,x-3))*4+3]-pixels[(row+Math.min(w-1,x+3))*4+3]);
@@ -476,17 +520,29 @@ out vec4 frag;
 uniform sampler2D sky,farHill,nearHill,foothillWoods,valley,trees,aspens,pines,path,wood;
 uniform sampler2D aspenRelief,pineRelief,trailRelief;
 uniform bool lit;
+uniform float reliefStrength;
+// Grazing skylight picks out broad facets even when the disk is directly behind
+// a trunk. Treat the reconstructed normal as a perturbation of a flat surface.
+vec3 modelSurface(vec4 ink,vec2 slope,vec2 toward,float strength){
+ vec2 direction=normalize(vec2(-.54,-.74)+toward*.91);
+ float nz=sqrt(max(.0,1.-dot(slope,slope)));
+ float grazing=dot(slope,direction)+.28*(nz-1.);
+ vec3 warm=ink.rgb*vec3(.37,.30,.20)+ink.a*vec3(.17,.114,.052);
+ vec3 cool=ink.rgb*vec3(.49,.44,.31);
+ float headroom=1.-.57*smoothstep(.52,.92,ink.r);
+ return strength*reliefStrength*(headroom*warm*max(grazing,0.)+cool*min(grazing,0.));
+}
 vec4 over(vec4 a,vec4 b){return a+b*(1.-a.a);}
 const vec3 amber=vec3(1.,.60,.20);
 vec4 backlight(vec4 ink,vec4 data,vec2 toward,float halo,float leaves){
  vec4 detail=data*2.-1.;
- float n=dot(detail.xy,toward);
+
  float rim=max(0.,dot(detail.zw,toward));
  // Thin leaves transmit warm light. Trunks keep their original opacity.
  float thin=clamp(dot(abs(detail.zw),vec2(.6))+1.-ink.a,0.,1.);
  float leaf=leaves*smoothstep(.075,.35,ink.r-ink.b)*thin;
  vec3 litInk=ink.rgb*vec3(.89,.90,.97)+vec3(.006,.006,.021)*ink.a;
- litInk+=ink.rgb*n*vec3(.16,.125,.075);
+ litInk+=modelSurface(ink,detail.xy,toward,mix(1.24,.52,leaves)*(1.-.72*leaf));
  litInk+=amber*ink.a*(rim*(.14+.19*halo)+leaf*(.09+.25*halo));
  float transmit=leaf*halo*.19;
  return vec4(min(litInk,vec3(ink.a)),ink.a)*(1.-transmit);
@@ -540,9 +596,9 @@ void main(){
    float shade=1.-(1.-.40*textureLod(trees,shadeUV[0],5.1).a)
                   *(1.-.66*textureLod(aspens,shadeUV[1],4.9).a)
                   *(1.-.84*textureLod(pines,shadeUV[2],4.35).a);
-   float n=dot(relief.xy,toward);
+
    float edge=max(0.,dot(relief.zw,toward));
-   road.rgb*=vec3(.98,.97,.99)+n*vec3(.17,.13,.075);
+   road.rgb=road.rgb*vec3(.98,.97,.99)+modelSurface(road,relief.xy,toward,.77*(1.-.54*edge));
    road.rgb+=amber*edge*road.a*.14;
    road.rgb*=1.-shade*vec3(.34,.31,.16);
    road.rgb+=vec3(.005,.01,.043)*shade*road.a;
@@ -593,7 +649,7 @@ function program(gl,rim){
  gl.uniform4fv(loc('geometry[0]'),landscape.flatMap(([,,,w,h,y])=>[-w*.5,y-225,w,h]));
  gl.uniform1fv(loc('speed[0]'),landscape.map(a=>a[6]));
  gl.uniform1fv(loc('distanceToPlane[0]'),landscape.map(a=>a[7]));
- const u=Object.fromEntries(['model','proj','eye','viewer','offset','lit'].map(k=>[k,loc(k)]));
+ const u=Object.fromEntries(['model','proj','eye','viewer','offset','lit','reliefStrength'].map(k=>[k,loc(k)]));
  return {
   draw(model,v,offset){
    gl.uniformMatrix4fv(u.model,false,model);
@@ -602,6 +658,7 @@ function program(gl,rim){
    const q=v.transform.position,x=q.x-model[12],z=q.z-model[14];
    gl.uniform3f(u.viewer,x*model[0]+z*model[2],q.y-model[13],x*model[8]+z*model[10]);
    gl.uniform1f(u.offset,offset);gl.uniform1i(u.lit,lightEnabled?1:0);
+   gl.uniform1f(u.reliefStrength,reliefOn?1:0);
    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   },
   release(){textures.forEach(t=>gl.deleteTexture(t));gl.deleteProgram(p)}
