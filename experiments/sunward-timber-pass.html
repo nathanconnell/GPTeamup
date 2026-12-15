@@ -1277,6 +1277,40 @@ function trailDepth(pixels,mid,wide,w,h,x0,normal){
    }
   }
  }
+ // Fit the two marked planes to the ink contours in native trail pixels.
+ // Restrict the temporary stencil to the affected tile and vertical band.
+ function contours(origin,top,span,green,lavender){
+  if(x0+w<origin||x0>origin+span)return;
+  const c=sheet(w,400),g=c.getContext('2d',{willReadFrequently:true});
+  g.translate(origin-x0,top-260);
+  g.fillStyle='#808080';g.fill(new Path2D(green));
+  if(lavender){g.fillStyle='#fff';g.fill(new Path2D(lavender));}
+  const mask=g.getImageData(0,0,w,400).data;
+  for(let i=0,k=260*w;i<mask.length;i+=4,k++){
+   if(mask[i+3]>=128&&pixels[4*k+3]>=250)depth[k]=mask[i]>191?1.10:.55;
+  }
+  c.width=1;
+ }
+ contours(1040,390,485,
+  'M41 135L55 124L86 114L107 108L131 115L106 128L54 144Z M340 87L393 66L438 57L460 66L475 88L412 99Z');
+ contours(15570,300,300,
+  'M29 106L40 87Q77 60 99 86Q145 57 168 85Q193 53 233 58L253 86Q268 89 273 110L45 112Z');
+ contours(16590,260,380,
+  'M228 149L253 103L289 79L296 78L323 135L325 148Z');
+ contours(17660,260,460,
+  'M109 164L131 140L140 147Q188 94 224 143Q251 98 291 98L322 110L329 124L373 105L401 120L410 144L397 173L296 168L243 167L139 167Z',
+  'M198 170Q216 146 237 161L245 170Z');
+ contours(19670,258,480,
+  'M126 149L148 95L190 39L197 35L233 127Q259 114 274 138Q313 98 337 135Q360 98 396 102L413 111L412 133Q426 135 429 154L215 155L210 147Z');
+ contours(18190,260,1360,`
+  M16 368L27 317L33 310Q19 249 76 194Q40 249 79 283L89 277L96 246L104 270L147 249L137 226L164 242Q212 220 267 235L244 278L218 278L186 359L168 344L137 376L132 340L107 328L130 311L90 326L72 375L17 375Z
+  M294 260Q332 237 367 240Q335 251 335 274L304 279Z
+  M449 312L441 294L468 296L464 263L486 273L505 252L504 236L518 241L530 204L544 220L561 210Q564 157 526 126Q581 144 600 198L614 183L615 196L631 192L644 171L648 194L690 201L702 194L699 208L724 229L737 222L733 242L749 264Q782 247 837 268L857 280L842 309Q773 280 704 369L660 341L618 321Q649 294 705 279Q657 204 537 273L475 345L459 344Z
+  M922 306L948 270L946 227L965 241L977 266L1012 293L1055 243Q1063 211 1040 191Q1070 193 1085 216L1102 193L1108 208L1143 202Q1155 151 1102 111Q1171 121 1194 206L1208 191L1205 211L1222 205L1220 182L1247 195L1274 185L1264 205L1300 202L1323 222L1320 261L1265 242L1293 299L1355 276L1326 330L1344 333L1332 351L1356 375L1290 376Q1234 256 1167 259Q1087 251 1037 351L1006 348Z`,`
+  M173 384L209 329L199 311L226 318L243 298Q249 235 327 206Q286 236 291 283L348 273L369 250L371 278L407 258L393 285Q463 304 492 396L437 392Q383 243 225 388Z
+  M483 393L506 363L499 341L521 351L550 339Q553 298 520 270L568 300L617 267L593 330Q673 315 719 392L649 392Q578 342 536 398Z
+  M746 389L775 346L769 317L795 332L801 308Q778 254 725 242Q799 231 847 295L864 296L910 250L899 294L927 279L919 308Q968 323 1007 391L942 393Q871 303 794 397Z
+  M973 398L1005 364L989 324L1023 351L1085 334Q1092 292 1045 256Q1100 266 1129 319L1159 269L1168 285L1202 269L1193 294L1222 286L1214 309L1249 328L1236 342L1261 347L1244 357L1255 387L1195 358L1180 382L1155 345L1141 341L1194 397Z`);
  const smooth=soften(depth,w,h,2);
  for(let k=0;k<depth.length;k++){
   const j=4*k+3;
@@ -1464,7 +1498,16 @@ function painter(data){
    const hit=recent.get(id);recent.delete(id);recent.set(id,hit);return hit;
   }
   let img=await decodePlate(blobs[j]);
-  if(i===6&&j===2){
+  if(j==='briar'){
+   // Only the thorn row needs an opaque silhouette. Preserve the gaps,
+   // then let texture filtering antialias the outside edges at each scale.
+   const c=sheet(img.width,img.height),g=c.getContext('2d',{willReadFrequently:true});
+   g.drawImage(img,0,0);
+   const vines=g.getImageData(0,0,img.width,362);
+   for(let k=3;k<vines.data.length;k+=4)vines.data[k]=vines.data[k]>=128?255:0;
+   g.putImageData(vines,0,0);
+   releasePlate(img);img=c;
+  }else if(i===6&&j===2){
    // The two adjacent crowns sit in clear alpha above the bank. Shorten
    // each around its own root so the right tip clears the lowest bough.
    const c=sheet(img.width,img.height),g=c.getContext('2d');
@@ -1583,9 +1626,9 @@ function painter(data){
     g.fillStyle=shade;g.fillRect(lo-105,y-8,hi-lo+210,h);
    }
    if(left+448>18130&&left<19600){
-    // Behind the front loops is a staggered, darker tangle.
+    // Mirror the back row to stagger the loops at full opacity.
     g.save();g.translate(18865,0);
-    g.globalAlpha=.83;g.scale(-1,1);
+    g.scale(-1,1);
     g.drawImage(atlas,0,0,1536,362,-688,266,1390,351);
     g.restore();
     g.drawImage(atlas,0,0,1536,362,18185,303,1378,346);
