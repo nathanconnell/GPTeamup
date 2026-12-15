@@ -159,7 +159,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
 <div id="status" role="status" class="loading">Loading Stone Meadow artwork…</div>
-<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/3eb697413392bf83d9a8913f44faadbaaf948ca3/experiments/sunward-timber-pass.html?tree">Open previous version</a></div>
+<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/cbbe6ba90c4c4160767f929ed0d526440deec153/experiments/sunward-timber-pass.html?tree">Open previous version</a></div>
 <script>
 // Install the escape route before reading the embedded artwork.
 const startup=(()=>{
@@ -964,7 +964,45 @@ function bakeMaterial(i,w,h,pixels,height,mid,wide,border,matW,matH){
  return map;
 }
 
-function relief(i,c,border,matW,matH){
+// Front lip sampled every 60 source pixels, in continuous trail space.
+// Local paint and ink edges refine the guide, including at streaming seams.
+function trailDepth(pixels,mid,wide,w,h,x0,normal){
+ const lip=[525,529,523,534,543,546,547,555,559,570,570,577,577,579,579,575,567,559,557,538,529,522,509,503,507,506,514,528,545,557,558,565,571,579,576,570,563,548,542,523,509,498,490,489,494,499,510,522,535,547,558,566,565,576,579,571,560,554,546,534,526,502,491,479,462,442,426,398,378,354,326,296,273,252,249,256,269,303,312,320,328,317,320,320,320,320,324,327,327,328,325,324,330,344,365,386,382,375,378,380,389,410,428,431,435,418,410,418,420,414,398,399,398,406,408,411,416,424,428,427,432,437,429,412,430,439,438,439,428,426,424,423,424,425,427,433,420,418,413,408,416,421,424,423,422,414,412,415,434,451,452,438,443,440,439,432,426,422,422,425,433,434,431,419,421,419,420,423,423];
+ const sat=v=>Math.min(1,Math.max(0,v));
+ const depth=new Float32Array(w*h);
+ for(let x=0;x<w;x++){
+  const u=x0+x;
+  if(u<0||u>=10060)continue;
+  const t=u/60,i=Math.floor(t),y0=lip[i]+(lip[i+1]-lip[i])*(t-i);
+  // Leave the landings, stairs, thorns and the top of the pit untouched.
+  const ledge=sat((Math.abs(u-4980)-138)/34);
+  const turf=ledge*sat((Math.abs(u-3970)-250)/38)*sat((Math.abs(u-6030)-100)/25);
+  for(let y=Math.floor(y0)-38;y<Math.min(h,780);y++){
+   const d=y-y0,k=y*w+x,j=4*k;
+   if(pixels[j+3]<250||wide[k]<16)continue;
+   const r=pixels[j],g=pixels[j+1],b=pixels[j+2];
+   const grass=turf*sat((g-b-12)/43)*sat((g-.58*r)/37)
+               *sat((d+36)/16)*sat((40-d)/22);
+   // Fine golden lines against dark earth pick out roots. Broad
+   // orange facets lift together while the inked cracks stay recessed.
+   const face=sat((d-9)/30)*sat((776-y)/74)*sat((d+40)/75);
+   const root=sat((g-b-12)/39)*sat((r-wide[k]-42)/78)*sat((d-8)/22)*sat((200-d)/100);
+   const rock=sat((wide[k]-47)/91)*sat((mid[k]-29)/45)*sat((r-b-8)/38);
+   const height=Math.max(grass*(.40+.20*sat((g-69)/102)),root*.56,rock*face);
+   depth[k]=height*sat((mid[k]-8)/16);
+  }
+ }
+ const smooth=soften(depth,w,h,2);
+ for(let k=0;k<depth.length;k++){
+  const j=4*k+3;
+  // The upward silhouette occupies the positive half. Reserve the
+  // negative half for relief inside the opaque cliff only.
+  const amount=smooth[k]*.77+depth[k]*.23;
+  normal[j]=Math.max(128,normal[j]);
+  if(amount>.01&&normal[j]===128&&pixels[j]===255)normal[j]=128-Math.round(127*amount);
+ }
+}
+function relief(i,c,border,matW,matH,x0=0){
  const w=c.width,h=c.height,g=c.getContext('2d',{willReadFrequently:true});
  const pixels=g.getImageData(0,0,w,h).data,normal=new Uint8Array(w*h*4);
  const value=new Uint8Array(w*h);
@@ -995,6 +1033,7 @@ function relief(i,c,border,matW,matH){
    normal[j+3]=128+.495*(pixels[(above+x)*4+3]-pixels[(below+x)*4+3]);
   }
  }
+ if(i===8)trailDepth(pixels,mid,wide,w,h,x0,normal);
  c.width=c.height=1;
  return {w,h,normal,material:i>=13?null:bakeMaterial(i,w,h,pixels,value,mid,wide,border,matW,matH)};
 }
@@ -1171,7 +1210,7 @@ function painter(data){
     const border=nw/12,full=nw+2*border;
     const temp=sheet(full,height),b=temp.getContext('2d',{willReadFrequently:true});
     b.drawImage(padded,0,0,full,height);
-    const map=relief(i,temp,border,128,704);
+    const map=relief(i,temp,border,128,704,n*384-border);
     const normal=new Uint8Array(nw*height*4);
     for(let y=0;y<height;y++){
      const k=4*(y*full+border);
@@ -1223,7 +1262,7 @@ function tileSource(){
   if(closed||simpleView||typeof Worker!=='function'||typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function')return;
 
   try{
-   const defs=[deadline,imageLoaded,decodePlate,releasePlate,spansFor,soften,bakeMaterial,relief,mipChain,painter].map(fn=>fn.toString()).join('\n');
+   const defs=[deadline,imageLoaded,decodePlate,releasePlate,spansFor,soften,bakeMaterial,trailDepth,relief,mipChain,painter].map(fn=>fn.toString()).join('\n');
    const code="'use strict';\n"+defs+`
     function sheet(w,h){return new OffscreenCanvas(w,h)}
     let render;
@@ -1467,6 +1506,7 @@ uniform vec4 mistLayout[2];
 uniform vec2 mistDepth;
 out vec2 shadeUV[3];
 out vec4 sunTree;
+out vec2 trailShift;
 flat out vec3 sunlight;
 const vec2 sun=vec2(-184.5,-60.);
 vec2 coord(int i,vec2 p){
@@ -1505,6 +1545,10 @@ void main(){
  for(int i=0;i<15;i++)layerUV[i]=coord(i,atPlane(i,p,e,z));
  // Project the boughs and rung faces 24 mm ahead of the bark, separately for
  // each eye. Keep the vertical camera travel locked to the trunk.
+ // Maximum projection for the nearest rock. Scale it per texel
+ // below. Horizontal travel pivots at the center of the window.
+ trailShift=projected(distanceToPlane[8]-.05,p,e,z)-atPlane(8,p,e,z)
+            +vec2(-.008*p.x,1.05);
  vec2 barkPoint=projected(climber.x,p,e,z);
  sunTree.zw=treePoint(barkPoint);
  windowUV.zw=projected(climber.x-.024,p,e,z)-barkPoint
@@ -1537,6 +1581,7 @@ in vec4 banksUV;
 uniform vec2 mistAmount;
 in vec2 shadeUV[3];
 in vec4 sunTree;
+in vec2 trailShift;
 #define fromSun sunTree.xy
 flat in vec3 sunlight;
 uniform vec4 geometry[15];
@@ -1671,7 +1716,25 @@ void main(){
  vec4 trunk=vec4(0.);
  if(all(lessThan(abs(tree-vec2(362.,1086.)),vec2(362.,1086.))))
   trunk=textureGrad(pines,barkUV(tree),tx,ty);
- vec4 road=texture(path,layerUV[8]);
+ vec2 roadUV=layerUV[8],roadX=dFdx(roadUV),roadY=dFdy(roadUV);
+ vec4 road=texture(path,roadUV);
+ // Reproject just the painted lip and cliff face. Filtering uses the
+ // original derivatives so the moving masks cannot change mip levels.
+ if(road.a>.99&&roadUV.y>.15&&roadUV.y<.72){
+  vec2 shift=clamp(trailShift,vec2(-3.8,-2.6),vec2(3.8,2.6))/geometry[8].zw;
+  float h0=max(0.,1.-2.*textureGrad(trailRelief,roadUV,roadX,roadY).a);
+  float h1=max(0.,1.-2.*textureGrad(trailRelief,roadUV+shift*max(.46,h0),roadX,roadY).a);
+  float height=mix(h0,h1,.67);
+  if(height>.012){
+   vec2 raised=roadUV+shift*height;
+   vec4 paint=textureGrad(path,raised,roadX,roadY);
+   if(paint.a>.99){road=paint;roadUV=raised;}
+  }
+  if(lit){
+   float high=max(0.,1.-2.*textureGrad(trailRelief,roadUV-vec2(.85,2.15)/geometry[8].zw,roadX,roadY).a);
+   road.rgb*=1.-.34*max(0.,high-height);
+  }
+ }
  vec2 offsetToFace=clamp(windowUV.zw,vec2(-2.6,-1.65),vec2(2.6,1.65));
  vec2 plank=tree-vec2(310.,315.);
  vec2 faceUV=(vec2(1952.,450.)+vec2(-plank.y,plank.x))/vec2(2112.,1012.);
@@ -1743,8 +1806,9 @@ void main(){
    pMat=textureGrad(materials,vec3(pineSample,1.),px,py).rg;
   }
   if(road.a>.002){
-   roadMap=textureGrad(trailRelief,layerUV[8],dx,dy)*2.-1.;
-   rMat=textureGrad(materials,vec3(layerUV[8],2.),dx,dy).rg;
+   roadMap=textureGrad(trailRelief,roadUV,dx,dy)*2.-1.;
+   roadMap.w=max(0.,roadMap.w);
+   rMat=textureGrad(materials,vec3(roadUV,2.),dx,dy).rg;
   }
   vec2 eyeXY=viewer.xy*vec2(1.,-1.)-(windowUV.xy-.5)*vec2(1.6896,.8096);
   vec3 toEye=normalize(vec3(eyeXY,max(.35,viewer.z)));
