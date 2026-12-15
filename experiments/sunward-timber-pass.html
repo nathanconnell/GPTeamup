@@ -219,7 +219,7 @@ function imageLoaded(img){
 }
 const hint='The High Crossing · Follow the rope bridge to the twin arches. Pan farther right to sketch.';
 // Keep two open windows beyond the last painted pixel as the trail grows.
-const sketch={start:25486/2,grade:104,windows:2};
+const sketch={start:25486/2,grade:118,windows:2};
 let pan=Number(slider.value)/1000,target=pan,hold=0,drag=null,raf=0,last=0,session=null;
 function say(t,warn=false){statusLine.textContent=t;statusLine.classList.toggle('warning',warn)}
 const clamp=v=>Math.max(-1,Math.min(trailEnd,v));
@@ -1349,6 +1349,10 @@ function relief(i,c,border,matW,matH,x0=0){
   const above=Math.max(0,y-3)*w,below=Math.min(h-1,y+3)*w;
   for(let x=0;x<w;x++){
    const k=row+x,j=4*k;
+   if(wide[k]===0&&value[k]===0){
+    normal[j]=normal[j+1]=normal[j+2]=normal[j+3]=128;
+    continue;
+   }
    const l=row+Math.max(0,x-1),r=row+Math.min(w-1,x+1);
    const dx=(value[l]-value[r])*.0032
            +(mid[row+Math.max(0,x-3)]-mid[row+Math.min(w-1,x+3)])*.0076
@@ -1362,7 +1366,10 @@ function relief(i,c,border,matW,matH,x0=0){
    normal[j+3]=128+.495*(pixels[(above+x)*4+3]-pixels[(below+x)*4+3]);
   }
  }
- if(i===8)trailDepth(pixels,mid,wide,w,h,x0,normal);
+ if(i===8){
+  if(x0<21500)trailDepth(pixels,mid,wide,w,h,x0,normal);
+  else for(let j=3;j<normal.length;j+=4)normal[j]=Math.max(128,normal[j]);
+ }
  c.width=c.height=1;
  return {w,h,normal,material:i>=13?null:bakeMaterial(i,w,h,pixels,value,mid,wide,border,matW,matH)};
 }
@@ -1380,7 +1387,7 @@ const sources=new Map();
 // The ladder is independent of the two overlapping pine panels.
 function fetchPlate(i,j){
  const variant=i===7&&(j===2||j===3)?'-pinebank':'';
- const id=j==='span'?'span':j==='briar'?'briar':j==='wind'?'windcrest':j==='sprigs'?'spruce-ferns':j==='crest'?'suncrest':j==='fringe'?'suncrest-alpha':i+'-'+j+variant;
+ const id=j==='bank'?'ivybank':j==='rail'?'timberrail':j==='rockpass'?'stonepass':j==='briar'?'briar':j==='wind'?'windcrest':j==='sprigs'?'spruce-ferns':j==='crest'?'suncrest':j==='fringe'?'suncrest-alpha':i+'-'+j+variant;
  if(!sources.has(id)){
   const get=async()=>{
    for(let attempt=0;attempt<2;attempt++){
@@ -1464,22 +1471,24 @@ function sprigsIn(i,n,pad=0){
 }
 
 function needsBase(i,n){
- return n*384-32<({6:5664,7:7520,8:9856}[i]??Infinity);
+ return n*384-32<({6:5664,7:7520,8:9856,13:24010,14:26810}[i]??Infinity);
 }
 function panelsFor(i,n){
  const indices=new Set();
  if(needsBase(i,n))for(const {first,last} of spansFor(i,n))for(let j=first;j<=last;j++)indices.add(j);
  if((i===5&&n*384+416>4660&&n*384-32<4950)||(i===6&&n*384+416>5536)||(i===7&&n*384+416>7392))indices.add('wind');
  if(sprigsIn(i,n).length)indices.add('sprigs');
- if(i===13&&n*384-32<27400&&n*384+416>25260)indices.add("briar");
+ if(i===13&&n*384-32<27400&&n*384+416>25260)indices.add("bank");
  if(i===13&&n*384-32<20840&&n*384+416>20500)indices.add("wind");
  if(i>=13&&sprigsIn(i,n,134).length)indices.add('wind');
  if(i===8){
   const l=n*384-32;
   if(l+448>9824&&l<15960){indices.add('crest');indices.add('fringe')}
-  if((l+448>15590&&l<23061)||(l+448>24956&&l<25486))indices.add('briar');
-  if(l+448>21486&&l<25486)indices.add('span');
-  if((l+448>19950&&l<21486)||(l+448>24956&&l<25486))indices.add('crest');
+  if(l+448>15590&&l<21846)indices.add('briar');
+  if(l+448>21486&&l<22976)indices.add('rail');
+  if(l+448>22882&&l<25486)indices.add('rockpass');
+  if(l+448>19950&&l<21486)indices.add('crest');
+  if((l+448>22750&&l<23046)||(l+448>24956&&l<25486))indices.add('bank');
  }
  return Array.from(indices);
 }
@@ -1551,14 +1560,18 @@ function painter(data){
  }
  async function paintColumn({i,n,flat,blobs,incremental}){
   const [width,h,,nw,height]=data.layout[i];
-  if(i===8&&n*384-32>=data.sketch.start*2){
+  if((i===8&&n*384-32>=data.sketch.start*2)||(i>=13&&!Object.keys(blobs).length)){
    // Empty cache strips still replace the old ring-buffer contents.
    const color=new Uint8Array(384*h*4),result={i,n,color};
    if(!flat){
     const normal=result.normal=new Uint8Array(nw*height*4);
     normal.fill(128);
-    const material=result.material=new Uint8Array(128*704*2);
-    if(incremental)result.maps={color:mipChain(color,384,h,4,6),normal:mipChain(normal,nw,height,4,6),material:mipChain(material,128,704,2,6)};
+    const material=i===8?(result.material=new Uint8Array(128*704*2)):null;
+    if(incremental){
+     const blank=(w,h,c)=>Array.from({length:6},(_,l)=>new Uint8Array((w>>l)*(h>>l)*c));
+     result.maps={color:blank(384,h,4),normal:blank(nw,height,4)};
+     if(material)result.maps.material=blank(128,704,2);
+    }
    }
    return result;
   }
@@ -1685,57 +1698,50 @@ function painter(data){
    rock(0,20445,359,135);
    g.restore();
   }
-  if(i===8&&blobs.span){
-   const span=await get(8,'span',blobs);
-   // Native coordinates along the route. Fit the bridge to the two
-   // landings and preserve the alpha through each individual rope.
+  if(i===8&&(blobs.rail||blobs.rockpass)){
    const start=21486;
    g.save();g.translate(start-left,0);
-   const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
    if(left<start+360){
     const earth=await get(8,'briar',blobs);
     g.drawImage(earth,94,666,472,338,0,294,356,338);
     g.drawImage(earth,94,978,472,26,0,606,356,500);
    }
-   // The rising approach levels out at the first keystone. The arch
-   // soffits stay circular while the road above them rolls gently.
-   for(let u=Math.max(1396,left-start);u<Math.min(3700,left-start+448);u++){
-    const dx=u-1396;
-    const grade=118+145*(1-ramp((dx-145)/460))+44*ramp((dx-990)/275)-36*ramp((dx-1310)/365)+38*ramp((dx-1720)/462);
-    const top=grade-54,base=364+Math.max(0,grade-128)*.94;
-    const sx=dx/1.5;
-    g.drawImage(span,sx,420,1,200,u,top,1,base-top);
-    g.drawImage(span,sx,620,1,404,u,base,1,505);
-    g.drawImage(span,sx,992,1,32,u,base+465,1,300);
+   // The entire outcrop is a single rigid sprite, including its
+   // rounded stone supports. Only the rock feet continue below the frame.
+   if(blobs.rockpass){
+    const natural=await get(8,'rockpass',blobs);
+    g.drawImage(natural,1396,63);
+    g.drawImage(natural,0,664,2172,60,1396,727,2172,381);
    }
-   if(left+448>start+3470){
-    const earth=await get(8,'briar',blobs);
-    const wall=await get(8,'crest',blobs);
-    g.drawImage(earth,970,666,506,338,3470,114,530,338);
-    g.save();g.beginPath();g.moveTo(3510,404);
-    for(const [x,y] of [[3578,357],[3624,365],[3690,332],[3699,344],[3752,321],[3771,346],[3820,347],[3911,301],[3918,311],[4000,267],[4000,1108],[3440,1108],[3490,565],[3460,510],[3517,457]])g.lineTo(x,y);
-    g.closePath();g.clip();
-    g.drawImage(wall,143,247,590,237,3430,256,590,490);
-    g.fillStyle='#29202a';g.fillRect(3430,742,590,366);
-    g.restore();
+   if(blobs.bank){
+    const bank=await get(8,'bank',blobs);
+    if(left+448>start+3470){
+     // Follow the outside of the ivy where the two hand-painted banks meet.
+     g.save();g.beginPath();g.moveTo(3516,152);
+     g.bezierCurveTo(3554,249,3450,274,3500,328);
+     g.bezierCurveTo(3520,355,3470,406,3516,445);
+     g.lineTo(3482,639);g.lineTo(3498,1108);
+     g.lineTo(4000,1108);g.lineTo(4000,152);g.closePath();g.clip();
+     g.drawImage(bank,0,90,811,880,3470,141,530,575);
+     g.drawImage(bank,0,833,811,137,3470,714,530,400);
+     g.restore();
+    }else g.drawImage(bank,488,1090,536,390,1264,463,296,214);
    }
-   if(left<start+1560&&left+448>start+1270){
-    const stone=await get(8,'briar',blobs);
-    g.drawImage(stone,1107,388,410,264,1302,467,273,171);
-    g.drawImage(stone,490,390,585,262,1264,565,292,132);
-   }
-   for(let u=Math.max(240,left-start);u<Math.min(1490,left-start+448);u++){
-    const t=(u-240)/1250;
-    const y=204-80*t+28*4*t*(1-t);
-    g.drawImage(span,t*1536,0,1,380,u,y,1,338);
+   if(blobs.rail){
+    const wood=await get(8,'rail',blobs);
+    g.drawImage(wood,0,0,1250,480,240,100,1250,480);
+    // Store the second handrail under the gap in the existing texture.
+    // No extra sampler, render pass or persistent GPU allocation.
+    if(flat)g.drawImage(wood,0,480,1250,480,240,146,1250,480);
+    else g.drawImage(wood,0,480,1250,480,380,608,860,480);
    }
    g.restore();
   }
   // Lower the repeated bank into the ravine before placing the
   // foreground stones. Keep a continuous slope at the approach.
-  if(i>=13){
+  if(i>=13&&needsBase(i,n)){
    const edge=i===13?23400:26200;
-   if(left+448>edge){
+   if(left<edge+610&&left+448>edge){
     const bank=sheet(448,h),b=bank.getContext('2d');
     b.drawImage(padded,0,0);
     for(let u=Math.max(0,edge-left);u<448;u++){
@@ -1746,14 +1752,12 @@ function painter(data){
     bank.width=1;
    }
   }
-  if(i===13&&blobs.briar){
-   const rock=await get(8,'briar',blobs);
+  if(i===13&&blobs.bank){
+   const rock=await get(8,'bank',blobs);
    g.save();g.translate(-left,0);
-   for(const [x,y,w,h] of [[12678,322,172,87],[13343,338,264,131]]){
-    g.drawImage(rock,30,389,424,263,x*2,(y-h)*2,w*2,h*2);
-    g.drawImage(rock,490,390,585,262,(x-31)*2,539,210,100);
-    g.drawImage(rock,490,390,585,262,(x+w-123)*2,546,322,134);
-   }
+   g.drawImage(rock,488,1090,536,390,25296,456,457,256);
+   g.drawImage(rock,0,1090,488,390,26686,385,490,366);
+   g.drawImage(rock,488,1090,536,390,26907,523,370,242);
    g.restore();
   }
   if(blobs.wind&&i<13){
@@ -1882,12 +1886,16 @@ function painter(data){
     // One shared alpha silhouette drives normals, AO and gloss. Margins
     // exceed the combined blur and derivative footprints on both sides.
     const border=nw/12,full=nw+2*border;
-    const temp=sheet(full,height),b=temp.getContext('2d',{willReadFrequently:true});
-    b.drawImage(padded,0,0,full,height);
+    // The low foreground after the crossing has clear sky above it.
+    // Filter only the occupied rows, with a margin for light and mip edges.
+    const skip=i>=13&&!needsBase(i,n)?352:0;
+    const temp=sheet(full,height-skip),b=temp.getContext('2d',{willReadFrequently:true});
+    b.drawImage(padded,0,-skip,full,height);
     const map=relief(i,temp,border,128,704,n*384-border);
     const normal=new Uint8Array(nw*height*4);
-    for(let y=0;y<height;y++){
-     const k=4*(y*full+border);
+    if(skip)normal.fill(128,0,skip*nw*4);
+    for(let y=skip;y<height;y++){
+     const k=4*((y-skip)*full+border);
      normal.set(map.normal.subarray(k,k+nw*4),y*nw*4);
     }
     result.normal=normal;result.material=map.material;
@@ -2008,6 +2016,9 @@ function columnCache(upload,finish,flat=false){
  const center=r=>(384*(r.left+r.count/2)-r.origin)/r.rate;
  const next=(r,dir)=>dir>0?r.left+r.count:r.left-1;
  async function boot(){
+  // Transfer startup work as well as subsequent streaming to the worker.
+  // A failed handshake or stalled tile still retries on the main thread.
+  if(!flat)await source.warm();
   for(const r of rows){
    for(let j=0;j<r.count;j++){
     const tile=await source.get({i:r.i,n:r.left+j,flat});
@@ -2019,14 +2030,7 @@ function columnCache(upload,finish,flat=false){
   }
   finish();loading=false;
   prefetch(shown,4);
-  // First paint is independent of the worker. Once running, spend idle
-  // time on the next strips, including their lighting and filter levels.
-  setTimeout(async()=>{
-   if(stopped)return;
-   if(!flat)await source.warm();
-   if(stopped)return;
-   online=true;produce();
-  },80);
+  online=true;produce();
  }
  function produce(){
   if(!online||busy||blocked||stopped)return;
@@ -2397,9 +2401,10 @@ void main(){
  bool trimmed=trailPx.x>=9842.&&trailPx.x<21486.;
  float gapY=(trailPx.x<11336.||(trailPx.x>=12836.&&trailPx.x<14736.))?298.:239.;
  if(trimmed&&trailPx.y<gapY)road=vec4(0.);
+ if(trailPx.x>21854.&&trailPx.x<22740.&&trailPx.y>592.)road=vec4(0.);
  // Reproject just the painted lip and cliff face. Filtering uses the
  // original derivatives so the moving masks cannot change mip levels.
- if(road.a>.99&&roadUV.y>.15&&roadUV.y<.72){
+ if(trailPx.x<21500.&&road.a>.99&&roadUV.y>.15&&roadUV.y<.72){
   float h0=max(0.,1.-2.*textureGrad(trailRelief,roadUV,roadX,roadY).a)*(127./115.);
   float h1=max(0.,1.-2.*textureGrad(trailRelief,roadUV+shift*max(.46,h0),roadX,roadY).a)*(127./115.);
   float height=mix(h0,h1,.67);
@@ -2424,6 +2429,15 @@ void main(){
   vec4 fringe=textureGrad(path,grassUV,roadX,roadY);
   grassAlpha=fringe.a;
   if(grassAlpha>.001)road=over(fringe,road);
+ }
+ // Handrail rests on the near plank ends, about 3 cm in front.
+ if(trailPx.x>21748.&&trailPx.x<22961.&&trailPx.y>134.&&trailPx.y<570.){
+  vec2 rope=trailPx+clamp(trailShift*1.2,vec2(-8.),vec2(8.));
+  rope=vec2(21866.+(rope.x-21726.)*.688,rope.y+462.);
+  grassUV=rope/(geometry[8].zw*2.);
+  vec4 nearRail=textureGrad(path,grassUV,roadX,roadY);
+  grassAlpha=nearRail.a;
+  road=over(nearRail,road);
  }
  vec2 offsetToFace=clamp(windowUV.zw,vec2(-2.6,-1.65),vec2(2.6,1.65));
  vec2 plank=tree-vec2(310.,315.);
@@ -2783,7 +2797,7 @@ async function enter(){
   if(!gl)throw Error('WebGL 2 unavailable');
   await gl.makeXRCompatible();
   const space=await xr.requestReferenceSpace('local');
-  const baseLayer=new XRWebGLLayer(xr,gl,{alpha:true,depth:false,stencil:false});
+  const baseLayer=new XRWebGLLayer(xr,gl,{alpha:true,depth:false,stencil:false,antialias:false});
   xr.updateRenderState({baseLayer});
   if(!renderer)throw Error("Graphics context is recovering");
   panel=meterRenderer(gl);
