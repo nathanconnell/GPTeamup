@@ -133,7 +133,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <nav aria-label="Window controls">
 <div class="cluster">
 <button type="button" id="left" title="Pan left" aria-label="Pan left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-<div id="rail"><input type="range" id="pan" min="-1000" max="21600" value="20670" aria-label="Pan the landscape"></div>
+<div id="rail"><input type="range" id="pan" min="-1000" max="27532" value="20670" aria-label="Pan the landscape"></div>
 <button type="button" id="right" title="Pan right" aria-label="Pan right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 <div class="climb-buttons" role="group" aria-label="Ladder tree">
@@ -218,7 +218,8 @@ function imageLoaded(img){
  });
 }
 const hint=isQuest?'Briar Gorge · Drag right for the two smaller pits or left for the far bank.':'Briar Gorge · Pan left for the two smaller pits or right for the far bank.';
-const trailEnd=Number(slider.max)/1000;
+// Keep two open windows beyond the last painted pixel as the trail grows.
+const sketch={start:21486/2,grade:194,windows:2};
 let pan=Number(slider.value)/1000,target=pan,hold=0,drag=null,raf=0,last=0,session=null;
 function say(t,warn=false){statusLine.textContent=t;statusLine.classList.toggle('warning',warn)}
 const clamp=v=>Math.max(-1,Math.min(trailEnd,v));
@@ -258,6 +259,8 @@ const backToFront=[0,1,2,9,10,11,3,12,4,5,6,7,8,13,14];
 let valleyLayers=[];
 const leftEdge=planes.map(p=>(1000-p[3])/2);
 const longWidths=[1240,1320,1380,2980,2980,3250,3670,4440,5030,2980,2980,2980,2980,5880,5880];
+const trailEnd=(sketch.start+leftEdge[8]+(sketch.windows-1)*1000)/planes[8][6];
+slider.max=Math.ceil(trailEnd*1000);
 planes[8][4]=554;planes[8][5]=156;
 planes.forEach((p,i)=>p[3]=longWidths[i]);
 // Match the earlier plank spacing at .60 world units per source pixel,
@@ -503,7 +506,7 @@ let pendingLift=null;
 const draftKey='sunward.timber.ink.v1';
 function inkData(){
  return {scene:'Sunward • Timber Pass',version:1,units:'Window units, x right and y down from each layer origin. Window 1000 x 450. Depth in meters.',
-  camera:{pan:ink.shown,lift},layers:cards,strokes:ink.strokes,notes:$('inkNotes').value};
+  camera:{pan:ink.shown,lift},sketch:{...sketch,layer:8},layers:cards,strokes:ink.strokes,notes:$('inkNotes').value};
 }
 function preserveInk(){
  try{localStorage.setItem(draftKey,JSON.stringify(inkData()))}catch{}
@@ -1008,6 +1011,13 @@ function paint(dt=0){
   }
 
  }
+ const start=leftEdge[8]+sketch.start-shown*planes[8][6],grade=planes[8][5]+sketch.grade;
+ if(start<1000){
+  ctx.save();ctx.fillStyle='#102436bc';ctx.fillRect(start,0,1000-start,450);
+  ctx.fillStyle='#b6d5dc55';
+  for(let x=start;x<1000;x+=50)for(let y=grade%50;y<450;y+=50)ctx.fillRect(x-1,y-1,2,2);
+  ctx.strokeStyle='#ffd58caa';ctx.setLineDash([10,10]);ctx.beginPath();ctx.moveTo(start,grade);ctx.lineTo(1000,grade);ctx.stroke();ctx.restore();
+ }
  ctx.lineWidth=6;ctx.strokeStyle='#27162288';ctx.shadowBlur=26;ctx.shadowColor='#24101c';ctx.strokeRect(-3,-3,1006,456);ctx.restore();
 }
 function wake(){if(!raf&&!session)raf=requestAnimationFrame(move)}
@@ -1466,8 +1476,8 @@ function panelsFor(i,n){
  if(i===8){
   const l=n*384-32;
   if(l+448>9824&&l<15960){indices.add('crest');indices.add('fringe')}
-  if(l+448>15590)indices.add('briar');
-  if(l+448>19950)indices.add('crest');
+  if(l+448>15590&&l<sketch.start*2)indices.add('briar');
+  if(l+448>19950&&l<sketch.start*2)indices.add('crest');
  }
  return Array.from(indices);
 }
@@ -1539,6 +1549,17 @@ function painter(data){
  }
  async function paintColumn({i,n,flat,blobs,incremental}){
   const [width,h,,nw,height]=data.layout[i];
+  if(i===8&&n*384-32>=data.sketch.start*2){
+   // Empty cache strips still replace the old ring-buffer contents.
+   const color=new Uint8Array(384*h*4),result={i,n,color};
+   if(!flat){
+    const normal=result.normal=new Uint8Array(nw*height*4);
+    normal.fill(128);
+    const material=result.material=new Uint8Array(128*704*2);
+    if(incremental)result.maps={color:mipChain(color,384,h,4,6),normal:mipChain(normal,nw,height,4,6),material:mipChain(material,128,704,2,6)};
+   }
+   return result;
+  }
   const padded=sheet(448,h),g=padded.getContext('2d',{willReadFrequently:true});
   if(needsBase(i,n))for(const {dest,from,count,flip,first,last} of spansFor(i,n)){
    const a=await get(i,first,blobs);
@@ -1818,7 +1839,7 @@ function prefetch(x,pad=0){
  }
 }
 function tileSource(){
- const data={layout,landscape,sprigs,cuts};
+ const data={layout,landscape,sprigs,cuts,sketch};
  let worker=null,url=null,local=painter(data),waiting=null,closed=false,online=false;
  function discard(){
   online=false;
@@ -2477,6 +2498,16 @@ void main(){
   vec2 at=layerUV[i];
   vec2 dx=dFdx(at),dy=dFdy(at);
   if(at.y>0.)scene=over(vergeLight(i,at,dx,dy,vergeEye),scene);
+ }
+ // The sketch surface follows exactly the Path pen projection in both eyes.
+ vec2 draft=local-vec2(${sketch.start.toFixed(2)},${sketch.grade.toFixed(2)});
+ if(draft.x>=0.){
+  vec2 cell=mod(draft+25.,50.)-25.;
+  float dotMark=1.-smoothstep(.55,1.55,length(cell));
+  float guide=(1.-smoothstep(.45,1.4,abs(draft.y)))*step(mod(draft.x,20.),10.);
+  vec3 paper=mix(scene.rgb,vec3(.063,.141,.212),.74);
+  paper=mix(paper,vec3(.71,.84,.86),dotMark*.37);
+  scene=vec4(mix(paper,vec3(1.,.84,.55),guide*.65),1.);
  }
  vec2 inside=abs((windowUV.xy-.5)*vec2(1056.,506.));
  if(inside.x>501.||inside.y>226.)scene=vec4(0.);
