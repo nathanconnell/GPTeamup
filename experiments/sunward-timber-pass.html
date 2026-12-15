@@ -43,26 +43,27 @@ input::-moz-range-thumb{width:18px;height:18px;border:1px solid var(--gold);back
 @media(max-height:470px) and (orientation:landscape){main{width:min(96vw,calc((100dvh - 70px)*2.087));min-width:0;padding:3px 0}nav{margin-top:6px}#status:not(.warning){display:none}}
 @media(max-width:960px){nav{gap:8px}.cluster{gap:4px}#rail{width:19vw}#room{padding:0 12px}}
 @media(max-width:760px){nav{flex-wrap:wrap;gap:8px}.cluster{gap:4px}#room{padding:0 12px}#rail{width:29vw}#status{font-size:12px}}
-#normal-control{display:flex;align-items:center;gap:9px;font-size:14px;color:#e8c695}
-#normal-control[hidden]{display:none}
-#normal-control.bypassed{opacity:.68}
-#normal-control .track{position:relative;display:flex;align-items:center;width:clamp(120px,12vw,190px)}
-#normal-control .track:before{content:'';position:absolute;inset:50% 10px auto;height:3px;background:linear-gradient(to right,#dfb473 var(--amount,50%),#635549 var(--amount,50%));border-radius:2px}
-#normal-control .track:after{content:'';position:absolute;left:50%;height:14px;width:1px;background:#ffd5949c}
-#normal-value{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums;color:#ffd590}
-@media(max-width:1200px){#normal-control{order:2}nav{row-gap:3px}#normal-control .track{width:clamp(120px,25vw,230px)}}
-@media(max-width:760px){#normal-control .track{width:clamp(130px,41vw,230px)}}
+
+#tuning,.dial,.dial .track{display:flex;align-items:center}
+#tuning{order:2;flex-basis:100%;gap:clamp(20px,4vw,68px);justify-content:center;flex-wrap:wrap;row-gap:0}
+.dial{gap:9px;font-size:14px;color:#e8c695}
+.dial[hidden]{display:none}
+.dial.bypassed{opacity:.68}
+.dial .track{position:relative;width:clamp(126px,20vw,230px)}
+.dial .track:before{content:'';position:absolute;inset:50% 10px auto;height:3px;background:linear-gradient(to right,#dfb473 var(--amount,50%),#635549 var(--amount,50%));border-radius:2px}
+.dial .track:after{content:'';position:absolute;left:50%;height:14px;width:1px;background:#ffd5949c}
+.dial output{min-width:4.5ch;text-align:right;font-variant-numeric:tabular-nums;color:#ffd590}
+nav{row-gap:2px;margin-top:12px}
+main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
+@media(max-width:820px){.dial .track{width:18vw}#rail{width:17vw}nav{column-gap:5px}}
+@media(max-width:620px){.dial{width:min(94vw,360px)}.dial .track{flex:1}.dial label{width:116px}#rail{width:34vw}}
+@media(max-height:640px) and (orientation:landscape){
+ main{width:min(96vw,calc((100dvh - 132px)*2.087));padding:4px 0;min-width:0}
+ nav{position:relative;left:50%;transform:translateX(-50%);width:98vw;margin-top:5px;row-gap:0}
+ #rail{width:16vw}
+}
 @media(max-height:470px) and (orientation:landscape){
- main:has(#normal-control:not([hidden])){width:min(96vw,calc((100dvh - 108px)*2.087))}
- nav{position:relative;left:50%;transform:translateX(-50%);width:98vw;row-gap:2px}
- #normal-control{order:2}#normal-control .track{width:140px}#rail{width:16vw}
-}
-@media(min-height:471px) and (max-height:640px) and (orientation:landscape){
- main:has(#normal-control:not([hidden])){width:min(95vw,calc((100dvh - 140px)*2.087));padding:5px 0}
- nav{margin-top:8px;row-gap:3px}
-}
-@media(min-width:1201px) and (max-width:1350px) and (min-height:641px){
- nav:has(#normal-control:not([hidden])) #rail{width:16vw}
+ main{width:min(96vw,calc((100dvh - 103px)*2.087))}
 }
 #recovery{text-align:center;font-size:14px;line-height:2;margin:.5em auto}
 #recovery a{color:var(--gold);padding:.65em}
@@ -130,15 +131,22 @@ input::-moz-range-thumb{width:18px;height:18px;border:1px solid var(--gold);back
 <div id="switches" hidden><button type="button" id="sunlight" hidden aria-label="Sunlight" aria-pressed="true" title="Toggle sunlight"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M5 19l1.8-1.8M17.2 6.8 19 5"/></svg></button>
 <button type="button" id="relief" aria-pressed="true" title="Toggle normal maps on trees and trail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 16 7-11 5 8 3-5 5 8-10 4zM9 5l1 10 4-2m-4 2 2 5"/></svg>Relief</button>
 <button type="button" id="flashlight" aria-pressed="false" title="Aim a flashlight (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10v4l-2.5 3v6h-5v-6L7 12zM7 11h10M12 2v3M5 3l1.8 2M19 3l-1.8 2"/></svg>Flashlight</button></div>
-<div id="normal-control" hidden>
+<div id="tuning">
+<div class="dial" id="normal-control" hidden>
 <label for="normal-strength">Normal strength</label>
 <div class="track"><input type="range" id="normal-strength" min="0" max="200" value="100" step="1" title="Normal map strength"></div>
 <output id="normal-value" for="normal-strength">100%</output>
 </div>
+<div class="dial" id="mist-control" hidden>
+<label for="mist-strength">Mist density</label>
+<div class="track"><input type="range" id="mist-strength" min="0" max="200" value="100" step="1" title="Mist density · 0% for clear air"></div>
+<output id="mist-value" for="mist-strength">100%</output>
+</div>
+</div>
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
 <div id="status" role="status" class="loading">Loading Stone Meadow artwork…</div>
-<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/971d9e43ea4440e35ba47c03d482a046b153db69/experiments/sunward-timber-pass.html">Open previous version</a></div>
+<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/8fa114a9c8ea0b95a9faa45559aadf4a323c1888/experiments/sunward-timber-pass.html">Open previous version</a></div>
 <script>
 // Install the escape route before reading the embedded artwork.
 const startup=(()=>{
@@ -1064,33 +1072,109 @@ function changeNormal(n){
 normalInput.oninput=()=>changeNormal(normalInput.valueAsNumber);
 syncNormal();
 
+const mistInput=$('mist-strength');
+let mistPercent=-1;
+function changeMist(n){
+ const next=Math.max(0,Math.min(200,Math.round(n)));
+ if(next===mistPercent)return;
+ mistPercent=next;
+ mistInput.value=mistPercent;
+ mistInput.parentElement.style.setProperty('--amount',mistPercent/2+'%');
+ $('mist-value').textContent=mistPercent+'%';
+ mistInput.setAttribute('aria-valuetext',mistPercent+' percent');
+ if(!session&&!$('mist-control').hidden)wake();
+}
+// Two fixed cutouts, each with its own position in the valley.
+// [pan speed, top, repeat width, height, depth behind glass, peak opacity]
+const sheetsOfMist=[[159,140,1290,217,3.04,.53],[240,184,1510,244,1.1,.44]];
+// Bake seamless billows once, never in the frame loop. The two masks share
+// one RG8 slice. The rolling cache only writes to slices 0 through 2.
+function mistMasks(){
+ const w=576,h=352,rg=new Uint8Array(w*h*2);
+ const smooth=t=>t*t*(3-2*t);
+ const ramp=t=>smooth(Math.max(0,Math.min(1,t)));
+ let seed=735831;
+ const grid=Float32Array.from({length:65536},()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/2147483648-1);
+ function noise(x,y,n){
+  x*=n;
+  const a=Math.floor(x),b=Math.floor(y),u=smooth(x-a),v=smooth(y-b);
+  const i=(a%n+n)%n,j=(i+1)%n,k=(b&255)*256,m=(k+256)&65535;
+  return (grid[k+i]*(1-u)+grid[k+j]*u)*(1-v)+(grid[m+i]*(1-u)+grid[m+j]*u)*v;
+ }
+ for(let bank=0;bank<2;bank++)for(let i=0;i<w;i++){
+  const x=i/w,off=bank*91;
+  const base=.54+.097*noise(x,off+2,5)+.049*noise(x,off+3,11);
+  const patch=.85+.24*noise(x,off+6,7)+.13*noise(x,off+7,15);
+  for(let j=0;j<h;j++){
+   const y=j/(h-1),v=y+off;
+   const warp=noise(x,v*4+12,9)+.42*noise(x,v*7+18,19);
+   const a=x+.018*noise(x,v*4+27,6),b=v+warp*.094;
+   const cloud=.53*noise(a,b*5+33,10)+.28*noise(a,b*12+44,18)
+              +.17*noise(a,b*24+55,34)+.09*noise(a,b*53+66,71)+.045*noise(a,b*96+80,137);
+   const d=(y-base+.046*warp+.079*cloud);
+   const body=ramp((d+.32)/.39)*ramp((.45-d)/.33);
+   const veil=ramp((d+.41)/.22)*ramp((.08-d)/.33);
+   const ribbons=noise(a,b*28+cloud*1.6+61,14)*.5+noise(a,b*61+79,31)*.26;
+   // Long wind-sheared edges cut across the softer base of each bank.
+   const sweep=v+.023*warp+.018*cloud;
+   const curl=noise(x+.003*warp,sweep*24+17,8)+.46*noise(x,sweep*52+24,17);
+   const wisps=ramp(.28+.58*curl+.32*ribbons+.42*cloud);
+   const density=patch*(body*(.71+.38*cloud+.13*curl)+veil*(.55*wisps+.33*ramp(.27+.83*cloud+.45*ribbons)));
+   rg[2*(j*w+i)+bank]=Math.round(255*Math.min(1,density)*ramp(y*10)*ramp((1-y)*8));
+  }
+ }
+ return rg;
+}
+let simpleBanks;
+function simpleMist(bank,shown){
+ if(!mistPercent)return;
+ if(!simpleBanks){
+  const mask=mistMasks();
+  simpleBanks=[[255,209,165],[207,194,219]].map((rgb,k)=>{
+   const c=sheet(576,352),g=c.getContext('2d'),im=g.createImageData(576,352);
+   for(let i=0;i<576*352;i++){im.data.set(rgb,4*i);im.data[4*i+3]=mask[2*i+k]}
+   g.putImageData(im,0,0);return c;
+  });
+ }
+ const [speed,top,w,h,,strength]=sheetsOfMist[bank];
+ ctx.save();ctx.globalAlpha=Math.min(1,strength*mistPercent/100);
+ for(let x=-((shown*speed%w+w)%w);x<1002;x+=w)ctx.drawImage(simpleBanks[bank],x,top,w,h);
+ ctx.restore();
+}
+mistInput.oninput=()=>changeMist(mistInput.valueAsNumber);
+changeMist(100);
+
 // A small quad below the landscape, in the same coordinate system as its
 // frame. A unit on the panel canvas is one millimeter in the room.
-const meter={width:1024,height:120,down:497,left:320,right:852};
+const meter={width:1024,height:230,down:552,left:320,right:852};
 const pointers=new Float32Array(4);
 function drawMeter(c){
  const g=c.getContext('2d'),{left,right,width,height}=meter;
- const x=left+(right-left)*normalPercent/200;
  g.clearRect(0,0,width,height);
  const panel=g.createLinearGradient(0,0,0,height);
  panel.addColorStop(0,'#24262b');panel.addColorStop(1,'#101820');
  g.fillStyle=panel;g.strokeStyle='#bd935e';g.lineWidth=2;
  g.beginPath();g.roundRect(2,2,width-4,height-4,44);g.fill();g.stroke();
- g.textBaseline='middle';g.fillStyle='#ffe4b9';g.font='500 32px system-ui';
- g.textAlign='left';g.fillText(reliefOn?'Normal strength':'Relief off',40,60,242);
- g.fillStyle=reliefOn?'#ffcf8d':'#bcb5ae';g.textAlign='right';
- g.font='600 34px system-ui';g.fillText(normalPercent+'%',width-38,60);
  function line(x1,y1,x2,y2,size,color){
   g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.lineWidth=size;
   g.lineCap='round';g.strokeStyle=color;g.stroke();
  }
- line(left,60,right,60,8,'#5c5246');
- line(left,60,x,60,8,reliefOn?'#e5af68':'#918479');
- const mid=(left+right)/2;
- line(mid,35,mid,43,3,'#ebc384');line(mid,77,mid,85,3,'#ebc384');
- for(const [r,color] of [[23,'#12151a'],[20,'#f2c382'],[16,'#473329'],[11,reliefOn?'#ffdc9a':'#aa9983']]){
-  g.fillStyle=color;g.beginPath();g.arc(x,60,r,0,2*Math.PI);g.fill();
+ function row(y,title,value,enabled){
+  const x=left+(right-left)*value/200,mid=(left+right)/2;
+  g.textBaseline='middle';g.fillStyle='#ffe4b9';g.font='500 32px system-ui';
+  g.textAlign='left';g.fillText(title,40,y,242);
+  g.fillStyle=enabled?'#ffcf8d':'#bcb5ae';g.textAlign='right';
+  g.font='600 34px system-ui';g.fillText(value+'%',width-38,y);
+  line(left,y,right,y,8,'#5c5246');
+  line(left,y,x,y,8,enabled?'#e5af68':'#918479');
+  for(const d of [-1,1])line(mid,y+d*17,mid,y+d*25,3,'#ebc384');
+  for(const [r,color] of [[23,'#12151a'],[20,'#f2c382'],[16,'#473329'],[11,enabled?'#ffdc9a':'#aa9983']]){
+   g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.fill();
+  }
  }
+ row(60,reliefOn?'Normal strength':'Relief off',normalPercent,reliefOn);
+ line(40,115,width-40,115,1,'#524336');
+ row(170,'Mist density',mistPercent,true);
 }
 // Only upload a new face when the number or bypass state changes. Hover
 // pointers are uniforms, so tracking alone does not repaint the texture.
@@ -1130,7 +1214,7 @@ function meterRenderer(gl){
  return {
   draw(model,v){
    gl.useProgram(p);
-   const key=normalPercent+(reliefOn?0:201);
+   const key=normalPercent+(reliefOn?0:201)+402*mistPercent;
    if(lastKey!==key){
     drawMeter(face);gl.activeTexture(gl.TEXTURE0+14);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
@@ -1159,13 +1243,13 @@ function meterHit(frame,space,model,input){
  const v=1000*(model[13]-m[13]+t*m[9])-meter.down+meter.height/2;
  return {u,v,inside:u>=0&&u<=meter.width&&v>=0&&v<=meter.height};
 }
-function slideAt(u){
+function slideAt(u,adjust){
  const n=200*(u-meter.left)/(meter.right-meter.left);
- changeNormal(Math.abs(n-100)<3?100:n);
+ adjust(Math.abs(n-100)<3?100:n);
 }
 function meterInput(xr,space,currentModel){
  const used=new WeakSet();
- let owner=null;
+ let owner=null,adjust=changeNormal;
  function begin(e){
   const input=e.inputSource;
   used.delete(input);
@@ -1175,7 +1259,7 @@ function meterInput(xr,space,currentModel){
   // accidentally recenter or turn the torch on.
   used.add(input);
   if(!owner&&h.u>=meter.left-45&&h.u<=meter.right+45){
-   owner=input;slideAt(h.u);
+   owner=input;adjust=h.v<meter.height/2?changeNormal:changeMist;slideAt(h.u,adjust);
   }
   return true;
  }
@@ -1198,7 +1282,7 @@ function meterInput(xr,space,currentModel){
     const h=meterHit(frame,space,currentModel(),source);
     if(!h)continue;
     const active=source===owner;
-    if(active)slideAt(h.u);
+    if(active)slideAt(h.u,adjust);
     if(h.inside||active){
      const i=source.handedness==='left'?0:2;
      pointers[i]=Math.max(10,Math.min(meter.width-10,h.u));
@@ -1333,6 +1417,8 @@ function paint(){
  ctx.clearRect(-28,-28,1056,506);
  ctx.save();ctx.beginPath();ctx.rect(-1,-1,1002,452);ctx.clip();
  for(const i of backToFront){
+  if(i===3)simpleMist(0,shown);
+  if(i===6)simpleMist(1,shown);
   const [,,,w,h,t,delta]=planes[i];
   const x=leftEdge[i]-delta*shown;
   if(layout[i])fallbackCache.paint(ctx,i,x,t,w,h);
@@ -1368,7 +1454,7 @@ for(const [el,dir] of [[$('left'),-1],[$('right'),1]]){
 }
 window.onkeydown=e=>{
  if(e.altKey||e.ctrlKey||e.metaKey||session)return;
- if(e.target===normalInput&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+ if((e.target===normalInput||e.target===mistInput)&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
  if(!e.repeat&&renderer&&e.key.toLowerCase()==='f'){flashlight.click();return}
  if(!e.repeat&&renderer&&e.key.toLowerCase()==='r'){reliefButton.click();return}
  if(['ArrowRight','ArrowLeft','a','d','A','D'].includes(e.key)){
@@ -1394,7 +1480,7 @@ async function openLandscape(){
   await prepare();
   if(renderer)sizeView(false);
   stageName='first frame';
-  paint();startup.finish();say(hint);
+  $('mist-control').hidden=false;paint();startup.finish();say(hint);
  }catch(err){startup.fail(stageName,err);return}
  if(!topLevel&&isQuest){
   room.hidden=false;room.lastChild.textContent='Open for MR';
@@ -1809,6 +1895,9 @@ uniform float speed[15];
 uniform float distanceToPlane[15];
 out vec2 uv;
 out vec2 layerUV[15];
+out vec4 banksUV;
+uniform vec4 mistLayout[2];
+uniform vec2 mistDepth;
 out vec2 shadeUV[3];
 out vec2 fromSun;
 flat out vec3 sunlight;
@@ -1816,9 +1905,14 @@ const vec2 sun=vec2(-184.5,-60.);
 vec2 coord(int i,vec2 p){
  return (p+vec2(offset*speed[i],0.)-geometry[i].xy)/geometry[i].zw;
 }
-vec2 atPlane(int i,vec2 p,vec2 e,float z){
- float d=distanceToPlane[i];
+vec2 projected(float d,vec2 p,vec2 e,float z){
  return (p+(p-e)*d/z)/(1.+d/1.5);
+}
+vec2 atPlane(int i,vec2 p,vec2 e,float z){
+ return projected(distanceToPlane[i],p,e,z);
+}
+vec2 fogUV(vec2 q,vec4 layoutInfo){
+ return (q+vec2(500.+offset*layoutInfo.x,225.-layoutInfo.y))/layoutInfo.zw;
 }
 // Approximate the fraction of the solar disk visible through the silhouettes.
 // Read a few points from the existing mipmaps only at the four quad vertices.
@@ -1841,6 +1935,8 @@ void main(){
  float excess=max(0.,abs(e.y)-125.);
  e.y=sign(e.y)*(min(abs(e.y),125.)+excess/(1.+excess/135.));
  for(int i=0;i<15;i++)layerUV[i]=coord(i,atPlane(i,p,e,z));
+ banksUV=vec4(fogUV(projected(mistDepth.x,p,e,z),mistLayout[0]),
+              fogUV(projected(mistDepth.y,p,e,z),mistLayout[1]));
  vec2 light=sun-vec2(offset*speed[0],0.);
  float d=distanceToPlane[0];
  vec2 center=(light*(1.+d/1.5)+e*d/z)/(1.+d/z);
@@ -1862,6 +1958,8 @@ const fragment=`#version 300 es
 precision highp float;
 in vec2 uv;
 in vec2 layerUV[15];
+in vec4 banksUV;
+uniform vec2 mistAmount;
 in vec2 shadeUV[3];
 in vec2 fromSun;
 flat in vec3 sunlight;
@@ -1990,6 +2088,12 @@ void main(){
  vec4 road=texture(path,layerUV[8]);
  scene=over(far,scene);scene=over(mid,scene);
  for(int i=0;i<3;i++)scene=over(texture(valleyStack,vec3(layerUV[9+i],float(i))),scene);
+ // Warm lower valley, with a cooler lee beneath the distant mountains.
+ vec2 banks=vec2(texture(materials,vec3(banksUV.xy,3.)).r,
+                 texture(materials,vec3(banksUV.zw,3.)).g)*mistAmount;
+ float warmth=lit?(1.-smoothstep(35.,540.,abs(fromSun.x)))*(.57+.43*sunlight.x):0.;
+ vec3 farTint=mix(vec3(.91,.729,.716),vec3(1.,.866,.61),warmth);
+ scene.rgb=mix(scene.rgb,farTint,min(banks.x,.93));
  scene=over(ridge,scene);
  scene=over(texture(valleyStack,vec3(layerUV[12],3.)),scene);
  scene=over(vale,scene);scene=over(grove,scene);
@@ -2059,6 +2163,10 @@ void main(){
    road.rgb=min(vec3(road.a),road.rgb+torchLight(8,road,roadMap.xy,toEye,rMat));
   }
  }
+ // In front of the grove, behind the aspens, pines, path and verge.
+ vec3 lowTint=mix(vec3(.763,.737,.875),vec3(1.,.82,.674),warmth);
+ lowTint+=vec3(.75,.50,.21)*min(haze,.18);
+ scene.rgb=mix(scene.rgb,lowTint,banks.y);
  scene=over(aspen,scene);scene=over(pine,scene);
  if(lit)scene.rgb+=vec3(.80,.53,.22)*haze*(1.-scene.rgb)*.44;
  // Deep, cool air seen through the cut between the two rock faces.
@@ -2142,7 +2250,12 @@ function program(gl,rim){
   if(nw)allocate(i+4,names[i+4],nw*count,planes[i][4],0,true);
  }
  // Three material slices use the same world-space UVs.
- allocate(13,'materials',576,352,3,true);
+ allocate(13,'materials',576,352,4,true);
+ gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+ gl.texSubImage3D(array,0,0,0,3,576,352,1,gl.RG,gl.UNSIGNED_BYTE,mistMasks());
+ gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+ gl.uniform4fv(loc('mistLayout[0]'),sheetsOfMist.flatMap(b=>b.slice(0,4)));
+ gl.uniform2fv(loc('mistDepth'),sheetsOfMist.map(b=>b[4]));
  allocate(14,'meadow',256*layout[13][2],layout[13][1],4,true);
  function upload({i,n,color,normal,material}){
   const [,h,count,nw]=layout[i],s=slot(i,n);
@@ -2169,7 +2282,7 @@ function program(gl,rim){
  gl.uniform4fv(loc('geometry[0]'),planes.flatMap(([,,,w,h,y],i)=>[leftEdge[i]-500,y-225,cacheWidth(i,w),h]));
  gl.uniform1fv(loc('speed[0]'),planes.map(a=>a[6]));
  gl.uniform1fv(loc('distanceToPlane[0]'),planes.map(a=>a[7]));
- const u=Object.fromEntries(['model','proj','eye','viewer','offset','lit','reliefStrength','lamp','lampAxis'].map(k=>[k,loc(k)]));
+ const u=Object.fromEntries(['model','proj','eye','viewer','offset','lit','reliefStrength','mistAmount','lamp','lampAxis'].map(k=>[k,loc(k)]));
  return {
   cache,ready:cache.ready,
   draw(model,v,offset){
@@ -2181,6 +2294,7 @@ function program(gl,rim){
    const q=v.transform.position,x=q.x-model[12],z=q.z-model[14];
    gl.uniform3f(u.viewer,x*model[0]+z*model[2],q.y-model[13],x*model[8]+z*model[10]);
    gl.uniform1f(u.offset,offset);gl.uniform1i(u.lit,lightEnabled?1:0);
+   gl.uniform2f(u.mistAmount,mistPercent*.01*sheetsOfMist[0][5],mistPercent*.01*sheetsOfMist[1][5]);
    gl.uniform1f(u.reliefStrength,reliefOn?normalPercent/100:0);
    gl.uniform4f(u.lamp,beam.origin[0],beam.origin[1],beam.origin[2],beam.active?1:0);
    gl.uniform3fv(u.lampAxis,beam.axis);
