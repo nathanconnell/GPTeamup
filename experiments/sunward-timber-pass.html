@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Sunward · Timber Pass · Briar Gorge HD</title>
+<title>Sunward · Timber Pass · The High Crossing HD</title>
 <style>
 :root{color-scheme:dark;--gold:#f2c382;--line:#edd8ad40;background:#0a1016}
 *{box-sizing:border-box}
@@ -133,7 +133,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <nav aria-label="Window controls">
 <div class="cluster">
 <button type="button" id="left" title="Pan left" aria-label="Pan left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-<div id="rail"><input type="range" id="pan" min="-1000" max="27532" value="20670" aria-label="Pan the landscape"></div>
+<div id="rail"><input type="range" id="pan" min="-1000" max="32410" value="24750" aria-label="Pan the landscape"></div>
 <button type="button" id="right" title="Pan right" aria-label="Pan right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 <div class="climb-buttons" role="group" aria-label="Ladder tree">
@@ -167,7 +167,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <button id="inkPicture" style="padding:0 16px">Current view PNG</button>
 <button id="inkClear" style="padding:0 16px">Clear</button>
 </div></div>
-<div id="status" role="status" class="loading">Loading Briar Gorge artwork…</div>
+<div id="status" role="status" class="loading">Loading The High Crossing artwork…</div>
 <div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/cbbe6ba90c4c4160767f929ed0d526440deec153/experiments/sunward-timber-pass.html?tree">Open previous version</a></div>
 <script>
 // Install the escape route before reading the embedded artwork.
@@ -217,9 +217,9 @@ function imageLoaded(img){
   img.addEventListener('error',()=>reject(Error('Image unavailable')),{once:true});
  });
 }
-const hint=isQuest?'Briar Gorge · Drag right for the two smaller pits or left for the far bank.':'Briar Gorge · Pan left for the two smaller pits or right for the far bank.';
+const hint='The High Crossing · Follow the rope bridge to the twin arches. Pan farther right to sketch.';
 // Keep two open windows beyond the last painted pixel as the trail grows.
-const sketch={start:21486/2,grade:194,windows:2};
+const sketch={start:25486/2,grade:104,windows:2};
 let pan=Number(slider.value)/1000,target=pan,hold=0,drag=null,raf=0,last=0,session=null;
 function say(t,warn=false){statusLine.textContent=t;statusLine.classList.toggle('warning',warn)}
 const clamp=v=>Math.max(-1,Math.min(trailEnd,v));
@@ -1380,7 +1380,7 @@ const sources=new Map();
 // The ladder is independent of the two overlapping pine panels.
 function fetchPlate(i,j){
  const variant=i===7&&(j===2||j===3)?'-pinebank':'';
- const id=j==='briar'?'briar':j==='wind'?'windcrest':j==='sprigs'?'spruce-ferns':j==='crest'?'suncrest':j==='fringe'?'suncrest-alpha':i+'-'+j+variant;
+ const id=j==='span'?'span':j==='briar'?'briar':j==='wind'?'windcrest':j==='sprigs'?'spruce-ferns':j==='crest'?'suncrest':j==='fringe'?'suncrest-alpha':i+'-'+j+variant;
  if(!sources.has(id)){
   const get=async()=>{
    for(let attempt=0;attempt<2;attempt++){
@@ -1449,9 +1449,9 @@ const sprigs={
  13:[[0,2056,283,215],[2,2165,293,203],[1,2112,290,226],
      [6,2040,286,36],[3,2147,294,31],[4,2200,295,24],
      [3,5310,291,41],[5,5660,305,52],[1,6015,310,194],[4,5984,309,41],[6,6060,311,53],[3,6445,298,32],
-     [4,6750,305,36],[2,7060,311,177],[6,7035,313,49],[5,7112,317,38],[3,7490,301,51],[1,7930,311,214],[4,7980,314,49],[6,8240,303,50],[5,8550,307,56],[3,9140,307,43],[4,9720,313,64],[6,10070,312,54],[4,10334,291,28],[3,10645,310,35],[3,10940,300,39],[5,11180,312,61]],
+     [4,6750,305,36],[2,7060,311,177],[6,7035,313,49],[5,7112,317,38],[3,7490,301,51],[1,7930,311,214],[4,7980,314,49],[6,8240,303,50],[5,8550,307,56],[3,9140,307,43],[4,9720,313,64],[6,10070,312,54],[4,10334,291,28],[3,10645,310,35],[3,10940,300,39],[5,11180,312,61],[3,12006,324,50],[6,12570,327,35],[4,12764,314,39],[5,13008,331,51],[6,13474,320,43],[3,13628,330,64],[4,14053,322,55]],
  14:[[6,5870,310,57],[5,6250,288,40],[3,6620,305,64],[4,6870,309,41],
-     [5,7360,311,62],[6,7640,317,37],[4,8010,306,46],[3,8410,310,48],[5,8990,320,53],[6,9460,322,46],[3,10300,314,47],[4,10880,304,49],[5,12260,313,51]]
+     [5,7360,311,62],[6,7640,317,37],[4,8010,306,46],[3,8410,310,48],[5,8990,320,53],[6,9460,322,46],[3,10300,314,47],[4,10880,304,49],[5,12260,313,51],[4,13530,330,43],[3,14309,328,56],[6,15175,325,47]]
 };
 const cuts=[[228,5,266,783],[618,5,310,783],[1016,5,317,783],
  [8,795,346,218],[385,795,359,218],[771,795,349,218],[1150,795,377,218]];
@@ -1471,13 +1471,15 @@ function panelsFor(i,n){
  if(needsBase(i,n))for(const {first,last} of spansFor(i,n))for(let j=first;j<=last;j++)indices.add(j);
  if((i===5&&n*384+416>4660&&n*384-32<4950)||(i===6&&n*384+416>5536)||(i===7&&n*384+416>7392))indices.add('wind');
  if(sprigsIn(i,n).length)indices.add('sprigs');
+ if(i===13&&n*384-32<27400&&n*384+416>25260)indices.add("briar");
  if(i===13&&n*384-32<20840&&n*384+416>20500)indices.add("wind");
  if(i>=13&&sprigsIn(i,n,134).length)indices.add('wind');
  if(i===8){
   const l=n*384-32;
   if(l+448>9824&&l<15960){indices.add('crest');indices.add('fringe')}
-  if(l+448>15590&&l<sketch.start*2)indices.add('briar');
-  if(l+448>19950&&l<sketch.start*2)indices.add('crest');
+  if((l+448>15590&&l<23061)||(l+448>24956&&l<25486))indices.add('briar');
+  if(l+448>21486&&l<25486)indices.add('span');
+  if((l+448>19950&&l<21486)||(l+448>24956&&l<25486))indices.add('crest');
  }
  return Array.from(indices);
 }
@@ -1592,7 +1594,7 @@ function painter(data){
   // elevation. Apply the same transform to the alpha and colour samples.
   const spans=[[9824,0,1,1,0],[11324,520,1,1,0],
                [12824,0,19/15,.82,14],[14724,520,.8,.93,7]];
-  if(blobs.crest){
+  if(blobs.crest&&left<21486){
    const art=await get(8,'crest',blobs);
    // Two independent alpha cutouts. Clip along broken rock facets below
    // the grass instead of crossfading adjacent panels.
@@ -1633,7 +1635,7 @@ function painter(data){
   if(i===13&&left<20840&&left+448>20500){
    g.clearRect(20500-left,0,340,577);
   }
-  if(blobs.briar){
+  if(i===8&&blobs.briar&&left<21486){
    const atlas=await get(8,'briar',blobs);
    g.save();g.translate(-left,0);
    g.clearRect(15700,0,4250,h);
@@ -1666,7 +1668,7 @@ function painter(data){
    cap(17499,17850,286,true);cap(17850,18251,286,false);
    cap(19479,19950,273,true,true);
    // Keep some flat ground beyond the thorns.
-   if(left+448>19950){
+   if(left+448>19950&&left<21486){
     const pathArt=await get(8,'crest',blobs);
     g.drawImage(pathArt,0,520,1536,504,19950,223,1536,504);
     g.fillStyle='#29202a';g.fillRect(19950,726,1536,h-726);
@@ -1681,6 +1683,77 @@ function painter(data){
    rock(1,17694,435,330);rock(0,17965,436,113);
    rock(2,19704,413,224);rock(1,19866,418,243);
    rock(0,20445,359,135);
+   g.restore();
+  }
+  if(i===8&&blobs.span){
+   const span=await get(8,'span',blobs);
+   // Native coordinates along the route. Fit the bridge to the two
+   // landings and preserve the alpha through each individual rope.
+   const start=21486;
+   g.save();g.translate(start-left,0);
+   const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+   if(left<start+360){
+    const earth=await get(8,'briar',blobs);
+    g.drawImage(earth,94,666,472,338,0,294,356,338);
+    g.drawImage(earth,94,978,472,26,0,606,356,500);
+   }
+   // The rising approach levels out at the first keystone. The arch
+   // soffits stay circular while the road above them rolls gently.
+   for(let u=Math.max(1396,left-start);u<Math.min(3700,left-start+448);u++){
+    const dx=u-1396;
+    const grade=118+145*(1-ramp((dx-145)/460))+44*ramp((dx-990)/275)-36*ramp((dx-1310)/365)+38*ramp((dx-1720)/462);
+    const top=grade-54,base=364+Math.max(0,grade-128)*.94;
+    const sx=dx/1.5;
+    g.drawImage(span,sx,420,1,200,u,top,1,base-top);
+    g.drawImage(span,sx,620,1,404,u,base,1,505);
+    g.drawImage(span,sx,992,1,32,u,base+465,1,300);
+   }
+   if(left+448>start+3470){
+    const earth=await get(8,'briar',blobs);
+    const wall=await get(8,'crest',blobs);
+    g.drawImage(earth,970,666,506,338,3470,114,530,338);
+    g.save();g.beginPath();g.moveTo(3510,404);
+    for(const [x,y] of [[3578,357],[3624,365],[3690,332],[3699,344],[3752,321],[3771,346],[3820,347],[3911,301],[3918,311],[4000,267],[4000,1108],[3440,1108],[3490,565],[3460,510],[3517,457]])g.lineTo(x,y);
+    g.closePath();g.clip();
+    g.drawImage(wall,143,247,590,237,3430,256,590,490);
+    g.fillStyle='#29202a';g.fillRect(3430,742,590,366);
+    g.restore();
+   }
+   if(left<start+1560&&left+448>start+1270){
+    const stone=await get(8,'briar',blobs);
+    g.drawImage(stone,1107,388,410,264,1302,467,273,171);
+    g.drawImage(stone,490,390,585,262,1264,565,292,132);
+   }
+   for(let u=Math.max(240,left-start);u<Math.min(1490,left-start+448);u++){
+    const t=(u-240)/1250;
+    const y=204-80*t+28*4*t*(1-t);
+    g.drawImage(span,t*1536,0,1,380,u,y,1,338);
+   }
+   g.restore();
+  }
+  // Lower the repeated bank into the ravine before placing the
+  // foreground stones. Keep a continuous slope at the approach.
+  if(i>=13){
+   const edge=i===13?23400:26200;
+   if(left+448>edge){
+    const bank=sheet(448,h),b=bank.getContext('2d');
+    b.drawImage(padded,0,0);
+    for(let u=Math.max(0,edge-left);u<448;u++){
+     const t=Math.min(1,(left+u-edge)/610);
+     const sink=Math.round(494*t*t*(3-2*t));
+     g.clearRect(u,0,1,h);g.drawImage(bank,u,0,1,h,u,sink,1,h);
+    }
+    bank.width=1;
+   }
+  }
+  if(i===13&&blobs.briar){
+   const rock=await get(8,'briar',blobs);
+   g.save();g.translate(-left,0);
+   for(const [x,y,w,h] of [[12678,322,172,87],[13343,338,264,131]]){
+    g.drawImage(rock,30,389,424,263,x*2,(y-h)*2,w*2,h*2);
+    g.drawImage(rock,490,390,585,262,(x-31)*2,539,210,100);
+    g.drawImage(rock,490,390,585,262,(x+w-123)*2,546,322,134);
+   }
    g.restore();
   }
   if(blobs.wind&&i<13){
@@ -1699,7 +1772,7 @@ function painter(data){
     const cut=start+128;
     g.clearRect(cut,0,12288,h);
     g.fillStyle='#28221f';g.fillRect(cut,base+184,12288,h);
-    for(let j=0;j<8;j++){
+    for(let j=0;j<12;j++){
      const x=start+1420*j;
      if(x+1512<left||x>left+448)continue;
      g.drawImage(a,12,794,1512,228,x,base,1512,228);
@@ -1714,7 +1787,7 @@ function painter(data){
      tree(birch,13250,2150,318,455);
      tree(pine,14400,2130,548,840);
      tree(birch,15140,2130,490,680);
-     tree(pine,16860,2140,720,1020);
+     tree(pine,16860,2140,720,1020);tree(birch,18810,2150,442,567);tree(pine,20340,2150,576,759);
     }else{
      tree(pine,5820,982,420,546);
      tree(birch,6470,990,314,390);
@@ -1724,7 +1797,7 @@ function painter(data){
      tree(birch,9460,990,310,415);
      tree(pine,10350,990,380,480);
      tree(birch,11030,986,392,541);
-     tree(pine,11900,970,310,418);
+     // Leave the suspended walkway silhouetted against the valley.
      tree(birch,12900,998,440,540);
      tree(pine,13620,988,470,617);
     }
@@ -1783,7 +1856,7 @@ function painter(data){
   }
   // Pack exact grass and root pixels above the new ledges too. Skip
   // the holes, leaving all the vines and their silhouettes on the trail.
-  if(blobs.briar&&!flat){
+  if(i===8&&blobs.briar&&!flat&&left<21486){
    const start=Math.max(0,15590-left);
    const copy=g.getImageData(0,320,448,239),p=copy.data;
    for(let x=start;x<448;x++){
@@ -1796,7 +1869,7 @@ function painter(data){
      if(hole||!(lip||root))p[j+3]=0;
     }
    }
-   g.putImageData(copy,0,0,start,0,448-start,239);
+   g.putImageData(copy,0,0,start,0,Math.min(448,21486-left)-start,239);
   }
   const bytes=g.getImageData(32,0,384,h).data;
   const color=new Uint8Array(bytes.buffer),result={i,n,color};
@@ -2321,7 +2394,7 @@ void main(){
  vec2 shift=clamp(trailShift,vec2(-3.8,-2.6),vec2(3.8,2.6))/geometry[8].zw;
  vec4 road=textureGrad(path,roadUV,roadX,roadY);
  vec2 trailPx=roadUV*geometry[8].zw*2.;
- bool trimmed=trailPx.x>=9842.;
+ bool trimmed=trailPx.x>=9842.&&trailPx.x<21486.;
  float gapY=(trailPx.x<11336.||(trailPx.x>=12836.&&trailPx.x<14736.))?298.:239.;
  if(trimmed&&trailPx.y<gapY)road=vec4(0.);
  // Reproject just the painted lip and cliff face. Filtering uses the
