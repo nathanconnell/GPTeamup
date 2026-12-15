@@ -68,6 +68,13 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 #recovery{text-align:center;font-size:14px;line-height:2;margin:.5em auto}
 #recovery a{color:var(--gold);padding:.65em}
 #status.loading{display:block}
+.climb-buttons{display:flex;gap:5px}
+.climb-buttons button{min-width:42px;width:42px;height:42px;padding:0}
+.climb-buttons button:disabled{opacity:.35;cursor:default;background:#161c21}
+.climb-buttons button:enabled{background:#442a1c;border-color:#d29851;color:#ffda8c}
+.climb-buttons button:enabled:active{background:#79502f}
+@media(max-width:980px){#rail{width:15vw}}
+@media(max-width:620px){#rail{width:31vw}}
 </style>
 </head>
 <body>
@@ -127,6 +134,10 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <div id="rail"><input type="range" id="pan" min="-1000" max="8100" value="8100" aria-label="Pan the landscape"></div>
 <button type="button" id="right" title="Pan right" aria-label="Pan right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
+<div class="climb-buttons" role="group" aria-label="Ladder tree">
+<button type="button" id="climbUp" disabled aria-label="Climb up" title="Climb up when the ladder is centered (↑ or W)"><svg viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg></button>
+<button type="button" id="climbDown" disabled aria-label="Climb down" title="Climb down (↓ or S)"><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+</div>
 <button type="button" id="reset" title="Return to High Pines" aria-label="Return to High Pines"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.25"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="2.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button>
 <div id="switches" hidden><button type="button" id="sunlight" hidden aria-label="Sunlight" aria-pressed="true" title="Toggle sunlight"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M5 19l1.8-1.8M17.2 6.8 19 5"/></svg></button>
 <button type="button" id="relief" aria-pressed="true" title="Toggle normal maps on trees and trail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 16 7-11 5 8 3-5 5 8-10 4zM9 5l1 10 4-2m-4 2 2 5"/></svg>Relief</button>
@@ -146,7 +157,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
 <div id="status" role="status" class="loading">Loading Stone Meadow artwork…</div>
-<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/52b3f1062348df30c12df5c24623f3e751b2c95a/experiments/sunward-timber-pass.html">Open previous version</a></div>
+<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/375ef6df8d7fef6b6bb1ac3792605bcd0db0b9ab/experiments/sunward-timber-pass.html">Open previous version</a></div>
 <script>
 // Install the escape route before reading the embedded artwork.
 const startup=(()=>{
@@ -234,6 +245,47 @@ const leftEdge=planes.map(p=>(1000-p[3])/2);
 const longWidths=[1240,1320,1380,2980,2980,3250,3670,4440,5030,2980,2980,2980,2980,5880,5880];
 planes[8][4]=554;planes[8][5]=156;
 planes.forEach((p,i)=>p[3]=longWidths[i]);
+// Match the earlier plank spacing at .60 world units per source pixel,
+// then reduce the new tree uniformly around the same planted root.
+const ladderArt=new Image(),ladderScale=.75,unitPerPixel=.60*ladderScale;
+const ladder={x:2446,y:353,width:724*unitPerPixel,height:2172*unitPerPixel,speed:planes[7][6]};
+// Keep the overlapping painted slopes in view as the nearby trail drops away.
+const rise=planes.map((p,i)=>({1:25,2:41,9:63,10:83,11:96,3:110,12:125}[i]??p[6]));
+const trunkCenter=(ladder.x-500)/ladder.speed;
+const liftLimit=ladder.height-ladder.y+74;
+const liftClamp=n=>Math.min(liftLimit,Math.max(0,n));
+let lift=0,liftGoal=0,verticalKey=0,nearTree=false;
+const ladderUp=$('climbUp'),ladderDown=$('climbDown');
+if(new URLSearchParams(location.search).has('tree')){
+ target=pan=trunkCenter;slider.value=Math.round(1000*pan);
+}
+function nearLadder(x){
+ return Math.abs(ladder.x-x*ladder.speed-500)<(lift>0?182:150);
+}
+function climbStep(amount){
+ if(!nearTree)return;
+ liftGoal=liftClamp(liftGoal+amount);wake();
+}
+function describeLadder(){
+ if(nearTree)say('Ladder pine · Hold ↑ or ↓ to climb, drag vertically, or use the thumbstick.');
+ else say(pointerTorch?'Aim at the nearest trees or trail. Pan with the slider. Toggle Relief to compare.':roomHint||hint);
+}
+function heightFrame(x,dt=0,stick=0){
+ const near=nearLadder(x);
+ if(near!==nearTree){
+  nearTree=near;
+  ladderUp.disabled=ladderDown.disabled=!near;
+  if(!near){verticalKey=0;liftGoal=0}
+  describeLadder();
+ }
+ const dir=stick||verticalKey;
+ if(near&&dir)liftGoal=liftClamp(liftGoal+dir*dt*239);
+ const gap=liftGoal-lift;
+ const step=Math.min((near?450:570)*dt,Math.abs(gap)*(1-Math.exp(-dt*15)));
+ if(Math.abs(gap)<.15)lift=liftGoal;
+ else lift+=Math.sign(gap)*step;
+ if(!session&&(lift!==liftGoal||(near&&dir&&(dir>0?lift<liftLimit:lift>0))))wake();
+}
 function sheet(w,h){
  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
 }
@@ -332,7 +384,7 @@ function simpleMist(bank,shown){
  }
  const [speed,top,w,h,,strength]=sheetsOfMist[bank];
  ctx.save();ctx.globalAlpha=Math.min(1,strength*mistPercent/100);
- for(let x=-((shown*speed%w+w)%w);x<1002;x+=w)ctx.drawImage(simpleBanks[bank],x,top,w,h);
+ for(let x=-((shown*speed%w+w)%w);x<1002;x+=w)ctx.drawImage(simpleBanks[bank],x,top+lift*speed/ladder.speed,w,h);
  ctx.restore();
 }
 mistInput.oninput=()=>changeMist(mistInput.valueAsNumber);
@@ -512,7 +564,7 @@ function updateControls(){
  stage.classList.toggle('aiming',pointerTorch);
  reliefButton.disabled=!lightEnabled&&!pointerTorch;
  syncNormal();
- say(pointerTorch?'Aim at the nearest trees or trail. Pan with the slider. Toggle Relief to compare.':roomHint||hint);
+ describeLadder();
 }
 flashlight.onclick=()=>{
  pointerTorch=!pointerTorch;drag=null;pointerRay();updateControls();wake();
@@ -596,17 +648,18 @@ async function prepare(){
   fallbackCache=flatCache();await fallbackCache.ready;
  }
 }
-function paint(){
+function paint(dt=0){
  if(session)return;
  if(renderer){
   desktopGL.bindFramebuffer(desktopGL.FRAMEBUFFER,null);
   desktopGL.viewport(0,0,view.width,view.height);
-  renderer.draw(flatModel,flatView,renderer.cache.seek(pan));
+  const x=renderer.cache.seek(pan);
+  heightFrame(x,dt);renderer.draw(flatModel,flatView,x);
   return;
  }
  if(!ctx)return;
  if(!fallbackCache)return;
- const shown=fallbackCache.seek(pan);
+ const shown=fallbackCache.seek(pan);heightFrame(shown,dt);
  ctx.setTransform(2,0,0,2,56,56);
  ctx.clearRect(-28,-28,1056,506);
  ctx.save();ctx.beginPath();ctx.rect(-1,-1,1002,452);ctx.clip();
@@ -614,9 +667,17 @@ function paint(){
   if(i===3)simpleMist(0,shown);
   if(i===6)simpleMist(1,shown);
   const [,,,w,h,t,delta]=planes[i];
-  const x=leftEdge[i]-delta*shown;
-  if(layout[i])fallbackCache.paint(ctx,i,x,t,w,h);
-  else ctx.drawImage(i<9?layers[i]:valleyLayers[i-9],x,t,w,h);
+  const x=leftEdge[i]-delta*shown,y=t+lift*rise[i]/ladder.speed;
+  if(layout[i])fallbackCache.paint(ctx,i,x,y,w,h);
+  else{
+   const image=i<9?layers[i]:valleyLayers[i-9];
+   ctx.drawImage(image,x,y,w,h);
+   // Match mirrored texture edges in the WebGL view.
+   if(x+w<1001){
+    ctx.save();ctx.translate(2*(x+w),0);ctx.scale(-1,1);ctx.drawImage(image,x,y,w,h);ctx.restore();
+   }
+  }
+  if(i===7)ctx.drawImage(ladderArt,ladder.x-shown*delta-ladder.width/2,ladder.y+lift-ladder.height,ladder.width,ladder.height);
  }
  ctx.lineWidth=6;ctx.strokeStyle='#27162288';ctx.shadowBlur=26;ctx.shadowColor='#24101c';ctx.strokeRect(-3,-3,1006,456);ctx.restore();
 }
@@ -636,13 +697,24 @@ function move(t){
  if(hold){drive(hold*dt*.72);slider.value=Math.round(target*1000)}
  pan+=(target-pan)*(1-Math.exp(-dt*17));
  if(Math.abs(target-pan)<.00015)pan=target;
- paint();if(hold||target!==pan)wake();else last=0;
+ paint(dt);if(hold||target!==pan)wake();else last=0;
 }
 stage.onpointerdown=e=>{
  if(drag||e.button!==0)return;
- stage.setPointerCapture(e.pointerId);if(pointerTorch){point(e);return}drag={id:e.pointerId,x:e.clientX,p:(renderer?.cache||fallbackCache)?.position??pan};hold=0;
+ stage.setPointerCapture(e.pointerId);if(pointerTorch){point(e);return}drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:lift,canClimb:nearTree,p:(renderer?.cache||fallbackCache)?.position??pan};hold=0;
 };
-stage.onpointermove=e=>{if(pointerTorch){point(e);return}if(drag&&drag.id===e.pointerId)set(drag.p+(drag.x-e.clientX)*2.84/stage.clientWidth,true)};
+stage.onpointermove=e=>{
+ if(pointerTorch){point(e);return}
+ if(drag?.id!==e.pointerId)return;
+ const dx=drag.x-e.clientX,dy=e.clientY-drag.y;
+ if(!drag.axis){
+  if(Math.max(Math.abs(dx),Math.abs(dy))<4)return;
+  drag.axis=drag.canClimb&&Math.abs(dy)>Math.abs(dx)?'y':'x';
+ }
+ if(drag.axis==='y'&&nearTree){
+  liftGoal=liftClamp(drag.base+dy*506/stage.clientHeight);wake();
+ }else if(drag.axis==='x')set(drag.p+dx*2.84/stage.clientWidth,true);
+};
 stage.onlostpointercapture=stage.onpointercancel=stage.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null};
 stage.ondblclick=()=>{if(!pointerTorch)set(0)};
 slider.oninput=()=>set(slider.value/1000,true);
@@ -652,9 +724,22 @@ for(const [el,dir] of [[$('left'),-1],[$('right'),1]]){
  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>hold=0;
  el.onclick=e=>{if(e.detail===0)set(target+dir*.17)};
 }
+for(const [button,dir] of [[ladderUp,1],[ladderDown,-1]]){
+ button.onpointerdown=e=>{
+  if(e.button!==0||!nearTree)return;
+  button.setPointerCapture(e.pointerId);verticalKey=dir;climbStep(dir*16);
+ };
+ button.onlostpointercapture=button.onpointercancel=button.onpointerup=()=>verticalKey=0;
+ button.onclick=e=>{if(!e.detail)climbStep(dir*42)};
+}
 window.onkeydown=e=>{
  if(e.altKey||e.ctrlKey||e.metaKey||session)return;
- if((e.target===normalInput||e.target===mistInput)&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+ if((e.target===normalInput||e.target===mistInput)&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+ if(['ArrowUp','ArrowDown','w','W','s','S'].includes(e.key)&&nearTree){
+  e.preventDefault();verticalKey=e.key==='ArrowUp'||e.key.toLowerCase()==='w'?1:-1;
+  if(!e.repeat)climbStep(verticalKey*16);
+  return;
+ }
  if(!e.repeat&&renderer&&e.key.toLowerCase()==='f'){flashlight.click();return}
  if(!e.repeat&&renderer&&e.key.toLowerCase()==='r'){reliefButton.click();return}
  if(['ArrowRight','ArrowLeft','a','d','A','D'].includes(e.key)){
@@ -663,22 +748,26 @@ window.onkeydown=e=>{
  }else if(e.key==='Home'||e.key==='End'){e.preventDefault();set(e.key==='Home'?-1:trailEnd)}
  else if(e.key==='0')set(0)
 };
-window.onkeyup=e=>{if(/^(ArrowLeft|ArrowRight|a|d)$/i.test(e.key))hold=0};
-window.onblur=()=>{hold=0;drag=null};
-document.addEventListener('visibilitychange',()=>{hold=0;drag=null});
+window.onkeyup=e=>{
+ if(/^(ArrowLeft|ArrowRight|a|d)$/i.test(e.key))hold=0;
+ if(/^(ArrowUp|ArrowDown|w|s)$/i.test(e.key))verticalKey=0;
+};
+window.onblur=()=>{hold=verticalKey=0;drag=null};
+document.addEventListener('visibilitychange',()=>{hold=verticalKey=0;drag=null});
 
 async function openLandscape(){
  let stageName='image loading';
  try{
   startup.note('Opening the valley…');
-  const distanceArt=landscapeSheets();
+  ladderArt.src='sunward-hd/ladder-pine.png';
+  const distanceArt=Promise.all([landscapeSheets(),deadline(imageLoaded(ladderArt),25000,'Ladder pine')]);
   prefetch(pan);
   await distanceArt;
   stageName='landscape setup';
   await prepare();
   if(renderer)sizeView(false);
   stageName='first frame';
-  $('mist-control').hidden=false;paint();startup.finish();say(hint);
+  $('mist-control').hidden=false;paint();startup.finish();describeLadder();
  }catch(err){startup.fail(stageName,err);return}
  if(!topLevel&&isQuest){
   room.hidden=false;room.lastChild.textContent='Open for MR';
@@ -804,11 +893,9 @@ const moving=Object.keys(layout).map(Number);
 function cacheWidth(i,w){return layout[i]?w*384*layout[i][2]/layout[i][0]:w}
 let fallbackCache;
 const sources=new Map();
-// The original pine sheets stay available. The alternate pair uses the
-// same ladder tree, scaled around the root at (2446,353) before tiling.
-const ladderScale=.75;
+// The ladder is independent of the two overlapping pine panels.
 function fetchPlate(i,j){
- const variant=ladderScale===.75&&i===7&&(j===2||j===3)?'-ladder75':'';
+ const variant=i===7&&(j===2||j===3)?'-pinebank':'';
  const id=i+'-'+j+variant;
  if(!sources.has(id)){
   const get=async()=>{
@@ -1207,9 +1294,9 @@ precision highp float;
 uniform mat4 model,eye,proj;
 uniform sampler2D valley,trees,aspens,pines;
 uniform vec3 viewer;
-uniform float offset;
+uniform float offset,climb;
 uniform vec4 geometry[15];
-uniform float speed[15];
+uniform float speed[15],rise[15];
 uniform float distanceToPlane[15];
 out vec2 uv;
 out vec2 layerUV[15];
@@ -1219,9 +1306,20 @@ uniform vec2 mistDepth;
 out vec2 shadeUV[3];
 out vec2 fromSun;
 flat out vec3 sunlight;
+uniform highp sampler2DArray ladderAtlas;
+uniform vec4 ladderRect;
+vec2 ladderUV(vec2 pineUV){
+ return (pineUV*geometry[7].zw+geometry[7].xy-ladderRect.xy)/ladderRect.zw;
+}
+bool insidePine(vec2 q){return all(lessThan(abs(q-.5),vec2(.5)));}
+float pineMask(vec2 p,float level){
+ vec2 q=ladderUV(p);
+ float a=insidePine(q)?textureLod(ladderAtlas,vec3(q,0.),level).a:0.;
+ return max(a,p.y>=0.?textureLod(pines,p,level).a:0.);
+}
 const vec2 sun=vec2(-184.5,-60.);
 vec2 coord(int i,vec2 p){
- return (p+vec2(offset*speed[i],0.)-geometry[i].xy)/geometry[i].zw;
+ return (p+vec2(offset*speed[i],-climb*rise[i])-geometry[i].xy)/geometry[i].zw;
 }
 vec2 projected(float d,vec2 p,vec2 e,float z){
  return (p+(p-e)*d/z)/(1.+d/1.5);
@@ -1230,7 +1328,7 @@ vec2 atPlane(int i,vec2 p,vec2 e,float z){
  return projected(distanceToPlane[i],p,e,z);
 }
 vec2 fogUV(vec2 q,vec4 layoutInfo){
- return (q+vec2(500.+offset*layoutInfo.x,225.-layoutInfo.y))/layoutInfo.zw;
+ return (q+vec2(500.+offset*layoutInfo.x,225.-layoutInfo.y-climb*layoutInfo.x))/layoutInfo.zw;
 }
 // Approximate the fraction of the solar disk visible through the silhouettes.
 // Read a few points from the existing mipmaps only at the four quad vertices.
@@ -1238,6 +1336,12 @@ float opening(int i,sampler2D foliage,vec2 center,vec2 e,float z){
  vec2 a=coord(i,atPlane(i,center,e,z));
  vec2 s=13./geometry[i].zw;
  float lod=i==4?3.9:4.9;
+ if(i==7){
+  float blocked=2.*pineMask(a,lod)+pineMask(a+s,lod)+pineMask(a-s,lod)
+        +pineMask(a+vec2(s.x,-s.y),lod)+pineMask(a+vec2(-s.x,s.y),lod);
+  return clamp(1.-blocked/6.,0.,1.);
+ }
+ if(a.y<0.)return 1.;
  float cover=textureLod(foliage,a,lod).a*2.
    +textureLod(foliage,a+s,lod).a+textureLod(foliage,a-s,lod).a
    +textureLod(foliage,a+vec2(s.x,-s.y),lod).a+textureLod(foliage,a+vec2(-s.x,s.y),lod).a;
@@ -1255,7 +1359,7 @@ void main(){
  for(int i=0;i<15;i++)layerUV[i]=coord(i,atPlane(i,p,e,z));
  banksUV=vec4(fogUV(projected(mistDepth.x,p,e,z),mistLayout[0]),
               fogUV(projected(mistDepth.y,p,e,z),mistLayout[1]));
- vec2 light=sun-vec2(offset*speed[0],0.);
+ vec2 light=sun-vec2(offset,-climb)*speed[0];
  float d=distanceToPlane[0];
  vec2 center=(light*(1.+d/1.5)+e*d/z)/(1.+d/z);
  fromSun=atPlane(0,p,e,z)-light;
@@ -1283,7 +1387,19 @@ in vec2 fromSun;
 flat in vec3 sunlight;
 uniform vec4 geometry[15];
 out vec4 frag;
-uniform sampler2D sky,farHill,nearHill,foothillWoods,valley,trees,aspens,pines,path,wood;
+uniform sampler2D sky,foothillWoods,valley,trees,aspens,pines,path,wood;
+uniform highp sampler2DArray hills;
+uniform highp sampler2DArray ladderAtlas;
+uniform vec4 ladderRect;
+vec2 ladderUV(vec2 pineUV){
+ return (pineUV*geometry[7].zw+geometry[7].xy-ladderRect.xy)/ladderRect.zw;
+}
+bool insidePine(vec2 q){return all(lessThan(abs(q-.5),vec2(.5)));}
+float pineMask(vec2 p,float level){
+ vec2 q=ladderUV(p);
+ float a=insidePine(q)?textureLod(ladderAtlas,vec3(q,0.),level).a:0.;
+ return max(a,p.y>=0.?textureLod(pines,p,level).a:0.);
+}
 uniform sampler2D aspenRelief,pineRelief,trailRelief;
 uniform highp sampler2DArray materials,valleyStack,meadow;
 uniform bool lit;
@@ -1396,14 +1512,27 @@ float streak(float u,float center,float width){
 void main(){
  vec4 rim=texture(wood,uv);
  vec4 scene=texture(sky,layerUV[0]);
- vec4 far=texture(farHill,layerUV[1]);
- vec4 mid=texture(nearHill,layerUV[2]);
+ vec4 far=texture(hills,vec3(layerUV[1].x,min(layerUV[1].y,0.999)*586./596.,0.));
+ vec4 mid=texture(hills,vec3(layerUV[2],1.));
  vec4 ridge=texture(foothillWoods,layerUV[3]);
  vec4 vale=texture(valley,layerUV[4]);
  vec4 grove=texture(trees,layerUV[5]);
  vec4 aspen=texture(aspens,layerUV[6]);
  vec4 pine=texture(pines,layerUV[7]);
  vec4 road=texture(path,layerUV[8]);
+ // Above the tops of the original cards, leave clear sky between crowns.
+ if(layerUV[4].y<0.)vale=vec4(0.);
+ if(layerUV[5].y<0.)grove=vec4(0.);
+ if(layerUV[6].y<0.)aspen=vec4(0.);
+ if(layerUV[7].y<0.)pine=vec4(0.);
+ if(layerUV[8].y<0.)road=vec4(0.);
+ vec2 rung=ladderUV(layerUV[7]);
+ vec2 rx=dFdx(rung),ry=dFdy(rung);
+ vec4 ladderInk=vec4(0.);
+ if(insidePine(rung)){
+  ladderInk=textureGrad(ladderAtlas,vec3(rung,0.),rx,ry);
+  pine=over(ladderInk,pine);
+ }
  scene=over(far,scene);scene=over(mid,scene);
  for(int i=0;i<3;i++)scene=over(texture(valleyStack,vec3(layerUV[9+i],float(i))),scene);
  // Warm lower valley, with a cooler lee beneath the distant mountains.
@@ -1429,6 +1558,11 @@ void main(){
   if(pine.a>.002){
    pMap=textureGrad(pineRelief,layerUV[7],px,py);
    pMat=textureGrad(materials,vec3(layerUV[7],1.),px,py).rg;
+   if(ladderInk.a>.002){
+    float weight=ladderInk.a/max(.001,pine.a);
+    pMap=mix(pMap,textureGrad(ladderAtlas,vec3(rung,1.),rx,ry),weight);
+    pMat=mix(pMat,textureGrad(materials,vec3(rung.yx,4.),rx.yx,ry.yx).rg,weight);
+   }
   }
   if(road.a>.002){
    roadMap=textureGrad(trailRelief,layerUV[8],dx,dy)*2.-1.;
@@ -1456,7 +1590,7 @@ void main(){
    if(beam>0.){
     vec2 toGate=dir*48.-fromSun;
     float gap=(1.-textureLod(aspens,layerUV[6]+toGate*beamScale.x/geometry[6].zw,3.8).a)
-              *(1.-textureLod(pines,layerUV[7]+toGate*beamScale.y/geometry[7].zw,3.8).a);
+              *(1.-pineMask(layerUV[7]+toGate*beamScale.y/geometry[7].zw,3.8));
     haze=beam*gap*.165;
    }
    haze=haze*(.15+.85*visibility)+.082*halo*visibility;
@@ -1465,7 +1599,7 @@ void main(){
     vec4 relief=roadMap;
     float shade=1.-(1.-.40*textureLod(trees,shadeUV[0],5.1).a)
                    *(1.-.66*textureLod(aspens,shadeUV[1],4.9).a)
-                   *(1.-.84*textureLod(pines,shadeUV[2],4.35).a);
+                   *(1.-.84*pineMask(shadeUV[2],4.35));
 
     float edge=max(0.,dot(relief.zw,toward));
     road.rgb=road.rgb*vec3(.98,.97,.99)*rMat.r+modelSurface(road,relief.xy,halfLight,.73*(1.-.54*length(relief.zw)),rMat);
@@ -1531,7 +1665,7 @@ function program(gl,rim){
  const textures=[],array=gl.TEXTURE_2D_ARRAY,plane=gl.TEXTURE_2D;
  const dirty=new Set();
  function bind(unit){
-  const target=unit>=13?array:plane;
+  const target=unit===1||unit===2||unit>=13?array:plane;
   gl.activeTexture(gl.TEXTURE0+unit);
   gl.bindTexture(target,textures[unit]);return target;
  }
@@ -1541,15 +1675,23 @@ function program(gl,rim){
   gl.texParameteri(target,gl.TEXTURE_MAX_LEVEL,levels-1);
   if(depth)gl.texStorage3D(target,levels,unit===13?gl.RG8:gl.RGBA8,w,h,depth);
   else gl.texStorage2D(target,levels,gl.RGBA8,w,h);
-  gl.texParameteri(target,gl.TEXTURE_WRAP_S,rolling?gl.REPEAT:unit===9?gl.CLAMP_TO_EDGE:gl.MIRRORED_REPEAT);
+  gl.texParameteri(target,gl.TEXTURE_WRAP_S,rolling?gl.REPEAT:unit===9||unit===2?gl.CLAMP_TO_EDGE:gl.MIRRORED_REPEAT);
   gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.uniform1i(loc(name),unit);
  }
- const names=['sky','farHill','nearHill','foothillWoods','valley','trees','aspens','pines','path','wood','aspenRelief','pineRelief','trailRelief'];
+ const names=['sky','hills','ladderAtlas','foothillWoods','valley','trees','aspens','pines','path','wood','aspenRelief','pineRelief','trailRelief'];
  // No CPU copies of the distant panorama are necessary after transfer.
- for(const unit of [0,1,2,3,4,9]){
+ // Share a sampler between the distant hills to keep the 16-unit budget.
+ allocate(1,'hills',1600,596,2);
+ for(const i of [1,2]){
+  const c=layers[i];
+  gl.texSubImage3D(array,0,0,0,i-1,c.width,c.height,1,gl.RGBA,gl.UNSIGNED_BYTE,c);
+  releasePlate(c);
+ }
+ gl.generateMipmap(array);
+ for(const unit of [0,3,4,9]){
   const source=unit===9?rim:layers[unit];
   allocate(unit,names[unit],source.width,source.height);
   gl.texSubImage2D(plane,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,source);
@@ -1569,7 +1711,23 @@ function program(gl,rim){
   if(nw)allocate(i+4,names[i+4],nw*count,layout[i][4],0,true);
  }
  // Three material slices use the same world-space UVs.
- allocate(13,'materials',1152,704,4,true);
+ // One independent, full-height transparent sprite, sampled at the pine
+ // depth. Bake its lighting once. Climbing only changes camera uniforms.
+ const tw=ladderArt.naturalWidth,th=ladderArt.naturalHeight;
+ allocate(2,'ladderAtlas',tw,th,2);
+ gl.texSubImage3D(array,0,0,0,0,tw,th,1,gl.RGBA,gl.UNSIGNED_BYTE,ladderArt);
+ const face=sheet(tw,th);
+ face.getContext('2d',{willReadFrequently:true}).drawImage(ladderArt,0,0);
+ const treeMap=relief(7,face,0,704,1152);
+ gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+ gl.texSubImage3D(array,0,0,0,1,tw,th,1,gl.RGBA,gl.UNSIGNED_BYTE,treeMap.normal);
+ gl.generateMipmap(array);
+ gl.uniform4f(loc('ladderRect'),ladder.x-500-ladder.width/2,ladder.y-225-ladder.height,ladder.width,ladder.height);
+ allocate(13,'materials',1152,704,5,true);
+ // Transpose the portrait material map into one existing landscape slice.
+ const grain=new Uint16Array(1152*704),sourceMap=new Uint16Array(treeMap.material.buffer);
+ for(let y=0;y<1152;y++)for(let x=0;x<704;x++)grain[x*1152+y]=sourceMap[y*704+x];
+ gl.texSubImage3D(array,0,0,0,4,1152,704,1,gl.RG,gl.UNSIGNED_BYTE,new Uint8Array(grain.buffer));
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
  gl.texSubImage3D(array,0,0,0,3,1152,704,1,gl.RG,gl.UNSIGNED_BYTE,mistMasks());
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
@@ -1608,9 +1766,10 @@ function program(gl,rim){
   dirty.clear();
  });
  gl.uniform4fv(loc('geometry[0]'),planes.flatMap(([,,,w,h,y],i)=>[leftEdge[i]-500,y-225,cacheWidth(i,w),h]));
+ gl.uniform1fv(loc('rise[0]'),rise);
  gl.uniform1fv(loc('speed[0]'),planes.map(a=>a[6]));
  gl.uniform1fv(loc('distanceToPlane[0]'),planes.map(a=>a[7]));
- const u=Object.fromEntries(['model','proj','eye','viewer','offset','lit','reliefStrength','mistAmount','lamp','lampAxis'].map(k=>[k,loc(k)]));
+ const u=Object.fromEntries(['model','proj','eye','viewer','offset','climb','lit','reliefStrength','mistAmount','lamp','lampAxis'].map(k=>[k,loc(k)]));
  return {
   cache,ready:cache.ready,
   draw(model,v,offset){
@@ -1621,7 +1780,7 @@ function program(gl,rim){
    gl.uniformMatrix4fv(u.eye,false,v.transform.inverse.matrix);
    const q=v.transform.position,x=q.x-model[12],z=q.z-model[14];
    gl.uniform3f(u.viewer,x*model[0]+z*model[2],q.y-model[13],x*model[8]+z*model[10]);
-   gl.uniform1f(u.offset,offset);gl.uniform1i(u.lit,lightEnabled?1:0);
+   gl.uniform1f(u.climb,lift/ladder.speed);gl.uniform1f(u.offset,offset);gl.uniform1i(u.lit,lightEnabled?1:0);
    gl.uniform2f(u.mistAmount,mistPercent*.01*sheetsOfMist[0][5],mistPercent*.01*sheetsOfMist[1][5]);
    gl.uniform1f(u.reliefStrength,reliefOn?normalPercent/100:0);
    gl.uniform4f(u.lamp,beam.origin[0],beam.origin[1],beam.origin[2],beam.active?1:0);
@@ -1640,7 +1799,7 @@ async function enter(){
  let xr;
  try{
   xr=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['hand-tracking']});session=xr;
-  let origin,panel,prev=0;roomTorch=pointerTorch;beam.active=false;
+  let origin,panel,prev=0;verticalKey=0;roomTorch=pointerTorch;beam.active=false;
   xr.addEventListener('end',()=>{
    panel?.release();session=null;pointerRay();updateControls();room.disabled=false;hold=0;last=0;sizeView();set(pan,true);
   },{once:true});
@@ -1657,7 +1816,7 @@ async function enter(){
   xr.onselect=e=>{
    if(adjust.consumed(e))return;
    if(e?.inputSource?.handedness==='right')roomTorch=!roomTorch;
-   else{origin=null;target=pan=0}
+   else{origin=null;liftGoal=0;target=pan=0}
   };
   xr.onsqueeze=e=>{
    if(e.inputSource.handedness==='right'){reliefOn=!reliefOn;syncNormal()}
@@ -1672,17 +1831,23 @@ async function enter(){
    if(xr.visibilityState==='visible')trackRight(frame,space,origin,xr.inputSources);
    else beam.active=false;
    adjust.update(frame);
-   let stick=0;
+   let stick=0,vertical=0;
    if(xr.visibilityState==='visible')for(const input of xr.inputSources){
     const axes=input.gamepad?.axes;
     const val=axes?.[2]??axes?.[0]??0;
+    const climb=-(axes?.[3]??axes?.[1]??0);
     if(Math.abs(val)>Math.abs(stick))stick=val;
+    if(Math.abs(climb)>Math.abs(vertical))vertical=climb;
    }
+   if(nearTree&&Math.abs(vertical)>.18&&Math.abs(vertical)>Math.abs(stick)){
+    stick=0;vertical=Math.sign(vertical)*(Math.abs(vertical)-.18)/.82;
+   }else vertical=0;
    if(Math.abs(stick)>.16)drive(Math.sign(stick)*(Math.abs(stick)-.16)*dt*.85);
    pan+=(target-pan)*(1-Math.exp(-dt*16));
    gl.bindFramebuffer(gl.FRAMEBUFFER,baseLayer.framebuffer);
    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
    const shown=renderer?.cache.seek(pan,dt);
+   if(renderer)heightFrame(shown,dt,vertical);
    for(const v of pose.views){
     const r=baseLayer.getViewport(v);gl.viewport(r.x,r.y,r.width,r.height);
     if(renderer){renderer.draw(origin,v,shown);panel.draw(origin,v)}
