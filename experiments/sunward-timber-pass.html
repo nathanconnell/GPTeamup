@@ -988,7 +988,7 @@ function trailDepth(pixels,mid,wide,w,h,x0,normal){
    const face=sat((d-9)/30)*sat((776-y)/74)*sat((d+40)/75);
    const root=sat((g-b-12)/39)*sat((r-wide[k]-42)/78)*sat((d-8)/22)*sat((200-d)/100);
    const rock=sat((wide[k]-47)/91)*sat((mid[k]-29)/45)*sat((r-b-8)/38);
-   const height=Math.max(grass*(.40+.20*sat((g-69)/102)),root*.56,rock*face);
+   const height=Math.max(grass*(1.03+.07*sat((g-69)/102)),root*.56,rock*face);
    depth[k]=height*sat((mid[k]-8)/16);
   }
  }
@@ -999,7 +999,7 @@ function trailDepth(pixels,mid,wide,w,h,x0,normal){
   // negative half for relief inside the opaque cliff only.
   const amount=smooth[k]*.77+depth[k]*.23;
   normal[j]=Math.max(128,normal[j]);
-  if(amount>.01&&normal[j]===128&&pixels[j]===255)normal[j]=128-Math.round(127*amount);
+  if(amount>.01&&normal[j]===128&&pixels[j]===255)normal[j]=128-Math.round(115*amount);
  }
 }
 function relief(i,c,border,matW,matH,x0=0){
@@ -1722,8 +1722,8 @@ void main(){
  // original derivatives so the moving masks cannot change mip levels.
  if(road.a>.99&&roadUV.y>.15&&roadUV.y<.72){
   vec2 shift=clamp(trailShift,vec2(-3.8,-2.6),vec2(3.8,2.6))/geometry[8].zw;
-  float h0=max(0.,1.-2.*textureGrad(trailRelief,roadUV,roadX,roadY).a);
-  float h1=max(0.,1.-2.*textureGrad(trailRelief,roadUV+shift*max(.46,h0),roadX,roadY).a);
+  float h0=max(0.,1.-2.*textureGrad(trailRelief,roadUV,roadX,roadY).a)*(127./115.);
+  float h1=max(0.,1.-2.*textureGrad(trailRelief,roadUV+shift*max(.46,h0),roadX,roadY).a)*(127./115.);
   float height=mix(h0,h1,.67);
   if(height>.012){
    vec2 raised=roadUV+shift*height;
@@ -1731,7 +1731,7 @@ void main(){
    if(paint.a>.99){road=paint;roadUV=raised;}
   }
   if(lit){
-   float high=max(0.,1.-2.*textureGrad(trailRelief,roadUV-vec2(.85,2.15)/geometry[8].zw,roadX,roadY).a);
+   float high=max(0.,1.-2.*textureGrad(trailRelief,roadUV-vec2(.85,2.15)/geometry[8].zw,roadX,roadY).a)*(127./115.);
    road.rgb*=1.-.34*max(0.,high-height);
   }
  }
