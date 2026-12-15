@@ -1155,12 +1155,14 @@ function soften(field,w,h,r){
    sum+=field[row+Math.min(w-1,x+r+1)]-field[row+Math.max(0,x-r)];
   }
  }
- for(let x=0;x<w;x++){
-  let sum=tmp[x]*(r+1);
-  for(let y=1;y<=r;y++)sum+=tmp[y*w+x];
-  for(let y=0;y<h;y++){
-   out[y*w+x]=sum/side;
-   sum+=tmp[Math.min(h-1,y+r+1)*w+x]-tmp[Math.max(0,y-r)*w+x];
+ const sums=new Float64Array(w);
+ for(let x=0;x<w;x++)sums[x]=tmp[x]*(r+1);
+ for(let y=1;y<=r;y++)for(let x=0;x<w;x++)sums[x]+=tmp[y*w+x];
+ for(let y=0;y<h;y++){
+  const row=y*w,add=Math.min(h-1,y+r+1)*w,drop=Math.max(0,y-r)*w;
+  for(let x=0;x<w;x++){
+   out[row+x]=sums[x]/side;
+   sums[x]+=tmp[add+x]-tmp[drop+x];
   }
  }
  return out;
@@ -2075,11 +2077,14 @@ function columnCache(upload,finish,flat=false){
   // Retain a stereo-safe margin even before switching into room view.
   const radius=(count*192-(i>=13?642:i===8?730:i===7?801:865)*scale)/rate;
   const left=Math.round((origin+pan*rate)/384-count/2);
-  rows.push({i,count,origin,rate,radius,left});
+  // Begin while the outgoing strip is fully outside the stereo margin.
+  const trigger=Math.max(80,384-radius*rate+24);
+  rows.push({i,count,origin,rate,radius,left,trigger});
   total+=count;columnsPerUnit+=rate/384;
  }
  const center=r=>(384*(r.left+r.count/2)-r.origin)/r.rate;
  const next=(r,dir)=>dir>0?r.left+r.count:r.left-1;
+ let transfer=null,restTimer=0,lastMotion=0;
  async function boot(){
   // Transfer startup work as well as subsequent streaming to the worker.
   // A failed handshake or stalled tile still retries on the main thread.
@@ -2100,12 +2105,15 @@ function columnCache(upload,finish,flat=false){
  function produce(){
   if(!online||busy||blocked||stopped)return;
   const candidates=[];
+  // Spend spare time preparing a reversal only after motion has settled.
+  // While moving, retain ready neighbors without rebuilding discarded art.
+  const movingNow=lastMotion&&performance.now()-lastMotion<240;
   for(const r of rows){
    const c=center(r);
    for(const d of [direction,-direction]){
     const reversal=d!==direction;
     for(let k=0;k<(reversal?1:2);k++){
-     const edge=c+d*(192+384*k)/r.rate;
+     const edge=c+d*(r.trigger+384*k)/r.rate;
      if(edge< -1||edge>trailEnd)continue;
      const n=next(r,d)+k*d;
      // Order by distance left before the cached pixels run out.
@@ -2113,17 +2121,21 @@ function columnCache(upload,finish,flat=false){
      if(!source.threaded&&(reversal||k))continue;
      // Stable reservations prevent constantly evicting and re-decoding
      // a ready column as the other rows cross their own boundaries.
-     const rank=reversal?3:k===0?0:r.i>=8?1:2;
+     const rank=reversal?(r.i>=8?1:3):k===0?0:2;
+     if(movingNow&&reversal&&!queue.has(key(r.i,n)))continue;
      candidates.push({i:r.i,n,flat,key:key(r.i,n),rank,due,incremental:true});
     }
    }
   }
   candidates.sort((a,b)=>a.rank-b.rank||a.due-b.due);
   // Bound prepared data independently of level length.
-  const wanted=candidates.slice(0,source.threaded?9:6).sort((a,b)=>a.due-b.due);
+  const wanted=candidates.slice(0,source.threaded?9:6);
   for(const id of queue.keys())if(!wanted.some(j=>j.key===id))queue.delete(id);
   const job=wanted.find(j=>!queue.has(j.key));
-  if(!job)return;
+  if(!job){
+   if(movingNow&&!restTimer)restTimer=setTimeout(()=>{restTimer=0;produce()},260);
+   return;
+  }
   busy=true;const began=performance.now();
   source.get(job).then(tile=>{
    if(stopped)return;
@@ -2141,22 +2153,28 @@ function columnCache(upload,finish,flat=false){
    if(!stopped)produce();
   });
  }
- // Replace only off-screen strips. A single upload budget is shared by
- // both eyes, and no ready layer waits for a different layer to finish.
- function commit(){
-  let row=null,dir=0,earliest=Infinity;
+ // Keep at most one partially written strip. The incoming edge stays
+ // outside the visible area until color, normals and materials agree.
+ function commit(d,budget){
+  if(transfer){
+   if(transfer.more(budget))transfer=null;
+   return;
+  }
+  if(!d)return;
+  let row=null,earliest=Infinity;
   for(const r of rows){
-   const delta=shown-center(r);
-   if(Math.abs(delta)*r.rate<192.001)continue;
-   const d=Math.sign(delta);
-   if(!queue.has(key(r.i,next(r,d))))continue;
-   const room=r.radius-Math.abs(delta);
-   if(room<earliest){row=r;dir=d;earliest=room}
+   const advance=(shown-center(r))*d;
+   if(advance*r.rate<r.trigger||!queue.has(key(r.i,next(r,d))))continue;
+   const room=r.radius-advance;
+   if(room<earliest){row=r;earliest=room}
   }
   if(!row)return;
-  const id=key(row.i,next(row,dir));
-  upload(queue.get(id));queue.delete(id);row.left+=dir;
-  prefetch(shown,4);produce();
+  const id=key(row.i,next(row,d));
+  const more=upload(queue.get(id),budget);queue.delete(id);row.left+=d;
+  if(more)transfer={row,d,more};
+  // Start the network request for this layer before its next decode.
+  for(const j of panelsFor(row.i,next(row,d)+d*2))fetchPlate(row.i,j);
+  produce();
  }
  function seek(x,seconds){
   if(loading||stopped)return shown;
@@ -2165,10 +2183,16 @@ function columnCache(upload,finish,flat=false){
   requested=x;
   const delta=x-shown,d=Math.sign(delta);
   if(d&&d!==direction){direction=d;produce()}
-  commit();
-  if(!d)return shown;
+  if(d)lastMotion=now;
+  // Normally transfer at most 1 MiB per frame. Allow a second MiB
+  // for a fast slider seek or when there are fewer frames to work with.
+  commit(d,dt>.021||Math.abs(delta)>.09?2:1);
+  if(!d){if(transfer&&!session)wake();return shown}
   let room=Infinity;
-  for(const r of rows)room=Math.min(room,r.radius+d*(center(r)-shown));
+  for(const r of rows){
+   const guard=transfer?.row===r&&transfer.d===d?384/r.rate:0;
+   room=Math.min(room,r.radius+d*(center(r)-shown)-guard);
+  }
   // Ease down within the last few pixels if decoding misses its deadline.
   // New data extends the permitted range but cannot teleport the camera.
   // A sustained decoder bottleneck calls for a steady pace, not a
@@ -2181,7 +2205,7 @@ function columnCache(upload,finish,flat=false){
   if(Math.abs(delta)<=step+1e-8)shown=x;
   else shown+=d*step;
   if(room<.025)cruise=Math.min(cruise,Math.max(.1,room*29));
-  if(!session&&shown!==requested&&step>1e-8)wake();
+  if(!session&&(transfer||(shown!==requested&&(step>1e-8||queue.size))))wake();
   return shown;
  }
  return {
@@ -2189,7 +2213,7 @@ function columnCache(upload,finish,flat=false){
   get position(){return shown},
   get state(){return {shown,requested,pending:loading||shown!==requested,loaded,
    threaded:source.threaded,slots:total,staged:queue.size}},
-  stop(){stopped=true;queue.clear();source.close()}
+  stop(){stopped=true;clearTimeout(restTimer);transfer=null;queue.clear();source.close()}
  };
 }
 function flatCache(){
@@ -2443,6 +2467,8 @@ float streak(float u,float center,float width){
 }
 void main(){
  vec4 rim=texture(wood,windowUV.xy);
+ vec2 inside=abs((windowUV.xy-.5)*vec2(1056.,506.));
+ if(inside.x>501.||inside.y>226.){frag=rim;return;}
  if(abs(windowUV.y-.5)<.42&&abs(windowUV.x-.5)<.46)rim=vec4(0.);
  vec4 scene=texture(sky,layerUV[0]);
  vec4 far=texture(farHill,layerUV[1]);
@@ -2544,6 +2570,9 @@ void main(){
  pine.rgb=mix(pine.rgb,vec3(.59,.64,.70)*pine.a,.115*behind);
  aspen.rgb=mix(aspen.rgb,vec3(.59,.64,.70)*aspen.a,.055*behind);
  pine=over(trunk,pine);
+ // Opaque nearer layers completely cover this lighting work.
+ if(road.a>=1.){pine=vec4(0.);aspen=vec4(0.);}
+ else if(pine.a>=1.)aspen=vec4(0.);
  bool onTree=trunk.a>.48;
  vec2 pineSample=onTree?barkUV(detail):layerUV[7];
  if(layerUV[8].y<0.)road=vec4(0.);
@@ -2649,7 +2678,9 @@ void main(){
  for(int i=13;i<15;i++){
   vec2 at=layerUV[i];
   vec2 dx=dFdx(at),dy=dFdy(at);
-  if(at.y>0.)scene=over(vergeLight(i,at,dx,dy,vergeEye),scene);
+  float clearUntil=i==13?24042.:26842.;
+  if(at.y>0.&&(at.y>.42||at.x*geometry[i].z*2.<clearUntil))
+   scene=over(vergeLight(i,at,dx,dy,vergeEye),scene);
  }
  // The sketch surface follows exactly the Path pen projection in both eyes.
  vec2 draft=local-vec2(${sketch.start.toFixed(2)},${sketch.grade.toFixed(2)});
@@ -2661,8 +2692,7 @@ void main(){
   paper=mix(paper,vec3(.71,.84,.86),dotMark*.37);
   scene=vec4(mix(paper,vec3(1.,.84,.55),guide*.65),1.);
  }
- vec2 inside=abs((windowUV.xy-.5)*vec2(1056.,506.));
- if(inside.x>501.||inside.y>226.)scene=vec4(0.);
+
  frag=over(rim,scene);
 }`;
 
@@ -2777,18 +2807,22 @@ function program(gl,rim,pieces){
  pieces.trunk.width=1;for(const limb of pieces.limbs)if(limb)limb.width=1;
  // Only startup generates complete mip pyramids. During movement the worker
  // supplies the levels for the incoming column, including both atlas slices.
- function upload(tile){
+ function upload(tile,allowance=1){
   const {i,n,color,normal,material,maps}=tile;
   const [,h,count,nw,nh]=layout[i],s=slot(i,n);
+  const chunks=[],limit=1024*1024;
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
   function strip(unit,w,h,base,chain,z){
-   const target=bind(unit);
    if(!chain)dirty.add(unit);
+   const stride=unit===13?2:4;
    for(let level=0;level<(chain?chain.length:1);level++){
     const bytes=chain?chain[level]:base;
-    const y=i===7?Math.floor(h*3/8):0;
-    if(target===array)gl.texSubImage3D(array,level,s*w,y,z,w,h-y,1,unit===13?gl.RG:gl.RGBA,gl.UNSIGNED_BYTE,bytes,y*w*(unit===13?2:4));
-    else gl.texSubImage2D(plane,level,s*w,y,w,h-y,gl.RGBA,gl.UNSIGNED_BYTE,bytes,y*w*4);
+    const first=i===7?Math.floor(h*3/8):0;
+    const rows=chain?Math.floor(limit/(w*stride)):h;
+    for(let y=first;y<h;y+=rows){
+     const height=Math.min(rows,h-y);
+     chunks.push({unit,w,y,z,level,bytes,height,size:w*height*stride});
+    }
     w>>=1;h>>=1;
    }
   }
@@ -2802,6 +2836,22 @@ function program(gl,rim,pieces){
     strip(13,1152/count,704,material,maps?.material,i-6);
    }
   }
+  let index=0;
+  function flush(units){
+   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+   let budget=limit*units,last=-1,target;
+   while(index<chunks.length){
+    const {unit,w,y,z,level,bytes,height,size}=chunks[index];
+    if(maps&&size>budget)break;
+    if(unit!==last){target=bind(unit);last=unit}
+    const format=unit===13?gl.RG:gl.RGBA;
+    if(target===array)gl.texSubImage3D(array,level,s*w,y,z,w,height,1,format,gl.UNSIGNED_BYTE,bytes,y*w*(unit===13?2:4));
+    else gl.texSubImage2D(plane,level,s*w,y,w,height,gl.RGBA,gl.UNSIGNED_BYTE,bytes,y*w*4);
+    index++;budget-=size;
+   }
+   return index===chunks.length;
+  }
+  return flush(allowance)?null:flush;
  }
  const cache=columnCache(upload,()=>{
   for(const unit of dirty)gl.generateMipmap(bind(unit));
