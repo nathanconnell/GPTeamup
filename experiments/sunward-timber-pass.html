@@ -159,7 +159,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
 <div id="status" role="status" class="loading">Loading Stone Meadow artwork…</div>
-<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/9016fd2646e3f546b4398268a84d548028bf5e8d/experiments/sunward-timber-pass.html?tree">Open previous version</a></div>
+<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/1856556ec426167a2a5519b09007c520193da1ad/experiments/sunward-timber-pass.html?tree">Open previous version</a></div>
 <script>
 // Install the escape route before reading the embedded artwork.
 const startup=(()=>{
@@ -257,10 +257,47 @@ planes.forEach((p,i)=>p[3]=longWidths[i]);
 const pineArt={
  rungs:[[608,350,112,1639],[482,1768,112,153]],
  boughs:[[3,475,86,501],[3,983,99,530],[3,1519,109,482]],
- // [art, direction, root x, ledge y, length] in unscaled tree coordinates.
- limbs:[[0,-1,345,1536,596],[2,1,375,1300,650],[1,-1,343,1080,672],
-        [0,1,374,870,562],[2,-1,342,733,590],[1,1,373,542,685]]
+ // Source, side, trunk joint, reach, initial rise, bend radius, slope and tip curl.
+ // Distances are in source pixels so scale changes preserve the joins.
+ limbs:[
+  [0,-1,310,1570,635,120,116,-102,57],
+  [1,-1,306,1128,702, 86, 83,  78,-36],
+  [2,-1,310, 762,478,100,105, -48,28],
+  [1, 1,405,1660,519, 92, 96,  40,-21],
+  [2, 1,395, 953,701,119,140,-135,53],
+  [0, 1,390, 583,560, 82, 72,  17,30]
+ ],
+ cellW:608,cellH:320,span:744,depth:400,rootX:12,rootY:260
 };
+// Build curved cutouts once, with a steep shoulder, an easier walking
+// stretch and a separately controlled tip. Both renderers use these shapes.
+function bendLimbs(atlas,art){
+ const {cellW,cellH,span,depth,rootX,rootY}=art;
+ const sx=cellW/span,sy=cellH/depth;
+ return art.limbs.map(([index,side,x,y,length,lift,radius,grade,curl])=>{
+  const [u,v,w,h]=art.boughs[index];
+  const reach=Math.round(length*sx),height=Math.ceil(w*length/h*1.38*sy);
+  const strip=sheet(reach,height),src=strip.getContext('2d');
+  src.setTransform(0,-height/w,reach/h,0,0,height);
+  src.drawImage(atlas,u,v,w,h,0,0,w,h);
+  const limb=sheet(cellW,cellH),g=limb.getContext('2d');
+  const start=Math.round(rootX*sx);
+  for(let i=0;i<reach;i++){
+   const t=(i+.5)/reach;
+   const rise=lift*(1-Math.exp(-length*t/radius))+grade*t+curl*t*t*t;
+   const thick=1+.26*Math.exp(-t*7)-.09*t;
+   const dh=height*thick,top=(rootY-rise)*sy-.63*dh;
+   g.drawImage(strip,i,0,1,height,start+i,top,1,dh);
+  }
+  // Soften only the inner bark seam. The joint stays inside the trunk
+  // for the full range of the stereo shift.
+  const joint=g.createLinearGradient(start,0,start+22,0);
+  joint.addColorStop(0,'transparent');joint.addColorStop(1,'black');
+  g.globalCompositeOperation='destination-in';g.fillStyle=joint;g.fillRect(0,0,cellW,cellH);
+  strip.width=1;
+  return limb;
+ });
+}
 let ladderFile;
 const ladderScale=.75,unitPerPixel=.60*ladderScale;
 const ladder={x:2446,y:353,width:724*unitPerPixel,height:2172*unitPerPixel,speed:planes[7][6]};
@@ -1036,8 +1073,9 @@ function painter(data){
    const trunk=sheet(img.width,img.height),g=trunk.getContext('2d');
    g.drawImage(img,0,0);
    for(const rect of [...data.art.rungs,...data.art.boughs])g.clearRect(...rect);
-   const atlas=img;
-   img={trunk,atlas,close(){releasePlate(atlas);trunk.width=1}};
+   const limbs=bendLimbs(img,data.art);
+   releasePlate(img);
+   img={trunk,limbs,close(){trunk.width=1;for(const limb of limbs)limb.width=1}};
   }
   recent.set(id,img);
   if(recent.size>7){
@@ -1075,20 +1113,23 @@ function painter(data){
    const drawH=i===7?h*760/data.landscape[7][4]:artH;
    g.drawImage(temp,0,h-drawH,count,drawH);g.restore();temp.width=1;
   }
+  let bytes;
   if(blobs.tree){
-   // Draw before filtering so color, relief, shadows and both eyes agree.
-   const {trunk,atlas}=await get(i,'tree',blobs),r=data.tree;
-   g.save();
-   g.translate(r.x-n*384+32,r.y);g.scale(r.w/trunk.width,r.h/trunk.height);
-   for(const [index,side,x,y,length] of data.art.limbs){
-    const [u,v,w,h]=data.art.boughs[index],scale=length/h,thickness=scale*1.36;
-    // Undo the clockwise quarter turn. Hide the joint under the trunk.
-    g.save();g.transform(0,-thickness,side*scale,0,x,y+w*thickness*.54);
-    g.drawImage(atlas,u,v,w,h,0,0,w,h);g.restore();
-   }
-   g.drawImage(trunk,0,0);g.restore();
+   const {trunk,limbs}=await get(i,'tree',blobs),r=data.tree;
+   g.save();g.translate(r.x-n*384+32,r.y);g.scale(r.w/trunk.width,r.h/trunk.height);
+   g.drawImage(trunk,0,0);
+   // In room view the branch color is on the raised plane. Bake it
+   // into the lighting maps only, so it never leaves a second outline.
+   if(!flat)bytes=g.getImageData(32,0,384,h).data;
+   const {rootX,rootY,span,depth}=data.art;
+   limbs.forEach((limb,j)=>{
+    const [,side,x,y]=data.art.limbs[j];
+    g.save();g.translate(x,y);g.scale(side,1);
+    g.drawImage(limb,-rootX,-rootY,span,depth);g.restore();
+   });
+   g.restore();
   }
-  const bytes=g.getImageData(32,0,384,h).data;
+  if(!bytes)bytes=g.getImageData(32,0,384,h).data;
   const color=new Uint8Array(bytes.buffer),result={i,n,color};
   if(!flat){
    for(let j=0;j<color.length;j+=4){
@@ -1160,7 +1201,7 @@ function tileSource(){
   if(closed||simpleView||typeof Worker!=='function'||typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function')return;
 
   try{
-   const defs=[deadline,imageLoaded,decodePlate,releasePlate,spansFor,soften,bakeMaterial,relief,mipChain,painter].map(fn=>fn.toString()).join('\n');
+   const defs=[deadline,imageLoaded,decodePlate,releasePlate,spansFor,soften,bakeMaterial,relief,mipChain,bendLimbs,painter].map(fn=>fn.toString()).join('\n');
    const code="'use strict';\n"+defs+`
     function sheet(w,h){return new OffscreenCanvas(w,h)}
     let render;
@@ -1420,7 +1461,7 @@ void main(){
  float excess=max(0.,abs(e.y)-125.);
  e.y=sign(e.y)*(min(abs(e.y),125.)+excess/(1.+excess/135.));
  for(int i=0;i<15;i++)layerUV[i]=coord(i,atPlane(i,p,e,z));
- // Project the rung faces 24 mm ahead of the bark, separately for
+ // Project the boughs and rung faces 24 mm ahead of the bark, separately for
  // each eye. Keep the vertical camera travel locked to the trunk.
  windowUV.zw=projected(distanceToPlane[7]-.024,p,e,z)-atPlane(7,p,e,z)
              +vec2((offset-trunkCenter)*2.15,.58);
@@ -1456,6 +1497,7 @@ uniform vec4 geometry[15];
 out vec4 frag;
 uniform sampler2D sky,farHill,nearHill,foothillWoods,valley,trees,aspens,pines,path,wood;
 uniform vec3 boardOrigin;
+uniform vec4 boughRect[6];
 uniform sampler2D aspenRelief,pineRelief,trailRelief;
 uniform highp sampler2DArray materials,valleyStack,meadow;
 uniform bool lit;
@@ -1567,7 +1609,7 @@ float streak(float u,float center,float width){
 }
 void main(){
  vec4 rim=texture(wood,windowUV.xy);
- if(abs(windowUV.y-.5)<.17&&abs(windowUV.x-.5)<.46)rim=vec4(0.);
+ if(abs(windowUV.y-.5)<.42&&abs(windowUV.x-.5)<.46)rim=vec4(0.);
  vec4 scene=texture(sky,layerUV[0]);
  vec4 far=texture(farHill,layerUV[1]);
  vec4 mid=texture(nearHill,layerUV[2]);
@@ -1582,6 +1624,24 @@ void main(){
  vec2 faceUV=(vec2(1952.,450.)+vec2(-plank.y,plank.x))/vec2(2112.,1012.);
  vec2 fx=dFdx(faceUV),fy=dFdy(faceUV);
  vec2 pineSample=layerUV[7];
+ // One eye-dependent displacement for every surface the player stands on.
+ vec2 platform=plank+offsetToFace/boardOrigin.z;
+ vec2 bx=dFdx(platform),by=dFdy(platform);
+ if(abs(platform.x-52.)<800.&&platform.y>0.&&platform.y<1520.){
+  int start=platform.x<52.?0:3;
+  for(int j=0;j<3;j++){
+   vec4 rect=boughRect[start+j];
+   vec2 at=(platform-rect.xy)*rect.zw;
+   if(all(lessThan(abs(at-.5),vec2(.5)))){
+    vec2 origin=vec2(128.+624.*float(j),start==0?110.:582.);
+    vec2 size=vec2(608.,320.),page=vec2(2112.,1012.);
+    vec2 ratio=rect.zw*size/page;
+    vec4 branch=textureGrad(wood,(origin+at*size)/page,bx*ratio,by*ratio);
+    pine=over(branch,pine);
+    pineSample+=offsetToFace*branch.a/geometry[7].zw;
+   }
+  }
+ }
  if(all(lessThan(abs(plank-vec2(56.,896.)),vec2(64.,904.)))){
   vec2 shift=vec2(-offsetToFace.y,offsetToFace.x)/(vec2(2112.,1012.)*boardOrigin.z);
   vec4 face=textureGrad(wood,faceUV+shift,fx,fy);
@@ -1711,6 +1771,11 @@ async function frameArt(){
  for(const [x,y,w,h] of pineArt.rungs){
   g.drawImage(atlas,x,y,w,h,0,top,w,h);top+=h;
  }
+ // Two rows of three, above and below the rung strip in the same sampler.
+ g.resetTransform();
+ bendLimbs(atlas,pineArt).forEach((limb,j)=>{
+  g.drawImage(limb,128+624*(j%3),j<3?110:582);limb.width=1;
+ });
  releasePlate(atlas);return rim;
 }
 function linkProgram(gl,vertex,fragment){
@@ -1810,6 +1875,9 @@ function program(gl,rim){
   dirty.clear();
  });
  gl.uniform1f(loc('trunkCenter'),trunkCenter);
+ gl.uniform4fv(loc('boughRect[0]'),pineArt.limbs.flatMap(([,side,x,y])=>[
+  x-side*pineArt.rootX-310,y-pineArt.rootY-315,side/pineArt.span,1/pineArt.depth
+ ]));
  gl.uniform3f(loc('boardOrigin'),ladder.x-500-ladder.width/2+310*unitPerPixel,
    ladder.y-225-ladder.height+315*unitPerPixel,unitPerPixel);
  gl.uniform4fv(loc('geometry[0]'),planes.flatMap(([,,,w,h,y],i)=>[leftEdge[i]-500,y-225,cacheWidth(i,w),h]));
