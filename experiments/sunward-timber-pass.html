@@ -1271,7 +1271,7 @@ function trailDepth(pixels,mid,wide,w,h,x0,normal){
     const tuft=blades&&g>b+22&&g>.71*r&&r>87;
     if(y>=rim-(tuft?4:0)&&(!pile||y>=rim))depth[k]=.94;
    }else{
-    const height=rim<h?Math.max(root*.56,rock*face*.82):Math.max(grass*(1.03+.07*sat((g-69)/102)),root*.56,rock*face);
+    const height=rim<h||u>=9842?Math.max(root*.56,rock*face*.82):Math.max(grass*(1.03+.07*sat((g-69)/102)),root*.56,rock*face);
     depth[k]=height*sat((mid[k]-8)/16);
    }
   }
@@ -1335,7 +1335,7 @@ const sources=new Map();
 // The ladder is independent of the two overlapping pine panels.
 function fetchPlate(i,j){
  const variant=i===7&&(j===2||j===3)?'-pinebank':'';
- const id=j==='wind'?'windcrest':j==='sprigs'?'spruce-ferns':j==='crest'?'suncrest':i+'-'+j+variant;
+ const id=j==='wind'?'windcrest':j==='sprigs'?'spruce-ferns':j==='crest'?'suncrest-roots':i+'-'+j+variant;
  if(!sources.has(id)){
   const get=async()=>{
    for(let attempt=0;attempt<2;attempt++){
@@ -1517,7 +1517,7 @@ function painter(data){
    // Two independent alpha cutouts. Clip along broken rock facets below
    // the grass instead of crossfading adjacent panels.
    g.save();g.translate(-left,0);
-   for(const [start,sy,height] of [[9824,0,490],[11324,520,504]]){
+   for(const [start,row] of [[9824,0],[11324,512]]){
     if(left+448<start||left>start+1536)continue;
     g.save();g.beginPath();
     g.moveTo(start+14,0);
@@ -1526,14 +1526,17 @@ function painter(data){
     g.clearRect(start,0,1536,1108);
     // Fit just the walking surface between its two ink contours.
     // Keep the rock wall at native resolution below the lip.
-    const first=sy===0;
+    // Each 512px row holds a transparent rooted edge and 364px of
+    // trail. The discarded stone was beneath the visible walking surface.
+    const first=row===0,sy=row+144;
+    const lip=first?113:170,cut=first?110:182,wall=364-lip;
     g.translate(start,first?311:239);
-    const lip=first?153:190,cut=first?110:182;
-    g.drawImage(art,0,sy,1536,lip,0,0,1536,cut);
-    const wall=height-lip;
+    const top=cut*(1-lip/(first?153:190));
+    g.drawImage(art,0,sy,1536,lip,0,top,1536,cut-top);
     g.drawImage(art,0,sy+lip,1536,wall,0,cut,1536,wall);
-    g.translate(0,2*(cut+wall));g.scale(1,-1);
-    g.drawImage(art,0,sy+lip,1536,wall,0,cut,1536,wall);
+    // Continue the low cliff for close, downward views.
+    g.translate(0,cut+wall);g.scale(1,-1);
+    g.drawImage(art,0,sy+lip,1536,wall,0,-460,1536,460);
     g.restore();
    }
    g.restore();
@@ -1577,6 +1580,24 @@ function painter(data){
    for(const [id,x,y,size] of sprigsIn(i,n)){
     const [u,v,cw,ch]=cuts[id],dh=size*2,dw=dh*cw/ch;
     g.drawImage(art,u,v,cw,ch,Math.round(x*2-dw/2)-left,Math.round(y*2-dh),Math.round(dw),dh);
+   }
+  }
+  if(blobs.crest){
+   // Follow the painted verge every 48 native pixels. Store it 320px
+   // above its destination in unused alpha in the same streaming tiles.
+   // The normal and material passes therefore include the cutouts too.
+   const art=await get(8,'crest',blobs);
+   const rims=[
+    [428,439,444,455,463,467,470,478,486,495,501,506,510,515,516,517,517,511,508,505,501,494,486,478,473,466,459,454,446,438,430,426,427],
+    [434,438,439,443,443,438,431,425,420,413,406,395,389,378,373,369,365,370,371,367,361,361,367,374,387,386,394,403,414,420,422,434,449]
+   ];
+   for(let j=0;j<2;j++){
+    const start=j?11324:9824,r=rims[j];
+    for(let x=Math.max(18,left-start);x<Math.min(1536,left+448-start);x++){
+     const k=Math.floor(x/48),t=(x%48)/48;
+     const y=Math.round(r[k]+(r[k+1]-r[k])*t)-30;
+     g.drawImage(art,x,j*512+3,1,134,x+start-left,y-(flat?0:320),1,116);
+    }
    }
   }
   const bytes=g.getImageData(32,0,384,h).data;
@@ -2101,6 +2122,10 @@ void main(){
  vec2 roadUV=layerUV[8],roadX=dFdx(roadUV),roadY=dFdy(roadUV);
  vec2 shift=clamp(trailShift,vec2(-3.8,-2.6),vec2(3.8,2.6))/geometry[8].zw;
  vec4 road=textureGrad(path,roadUV,roadX,roadY);
+ vec2 trailPx=roadUV*geometry[8].zw*2.;
+ bool trimmed=trailPx.x>=9842.;
+ float gapY=trailPx.x<11336.?298.:239.;
+ if(trimmed&&trailPx.y<gapY)road=vec4(0.);
  // Reproject just the painted lip and cliff face. Filtering uses the
  // original derivatives so the moving masks cannot change mip levels.
  if(road.a>.99&&roadUV.y>.15&&roadUV.y<.72){
@@ -2116,6 +2141,15 @@ void main(){
    float high=max(0.,1.-2.*textureGrad(trailRelief,roadUV-vec2(.85,2.15)/geometry[8].zw,roadX,roadY).a)*(127./115.);
    road.rgb*=1.-.34*max(0.,high-height);
   }
+ }
+ // Sample the overhanging strip at its own stereo depth. Its alpha
+ // reveals the intact cliff through the spaces between individual roots.
+ float grassAlpha=0.;
+ vec2 grassUV=layerUV[8]+shift*1.08-vec2(0.,320./1108.);
+ if(trimmed&&trailPx.y>328.&&trailPx.y<gapY+312.){
+  vec4 fringe=textureGrad(path,grassUV,roadX,roadY);
+  grassAlpha=fringe.a;
+  if(grassAlpha>.001)road=over(fringe,road);
  }
  vec2 offsetToFace=clamp(windowUV.zw,vec2(-2.6,-1.65),vec2(2.6,1.65));
  vec2 plank=tree-vec2(310.,315.);
@@ -2189,8 +2223,12 @@ void main(){
   }
   if(road.a>.002){
    roadMap=textureGrad(trailRelief,roadUV,dx,dy)*2.-1.;
-   roadMap.w=max(0.,roadMap.w);
    rMat=textureGrad(materials,vec3(roadUV,2.),dx,dy).rg;
+   if(grassAlpha>.001){
+    roadMap=mix(roadMap,textureGrad(trailRelief,grassUV,dx,dy)*2.-1.,grassAlpha);
+    rMat=mix(rMat,textureGrad(materials,vec3(grassUV,2.),dx,dy).rg,grassAlpha);
+   }
+   roadMap.w=max(0.,roadMap.w);
   }
   vec2 eyeXY=viewer.xy*vec2(1.,-1.)-(windowUV.xy-.5)*vec2(1.6896,.8096);
   vec3 toEye=normalize(vec3(eyeXY,max(.35,viewer.z)));
