@@ -181,7 +181,7 @@ const vergePlanes=[
  ['brush',0,0,2180,406,150,510,.095]
 ];
 const meadowArt=new Image(),pineTip=new Image();
-let verges;
+
 // Sheet index, x at rest, root y in the opening, height, signed width.
 const patches=[
  [
@@ -217,7 +217,7 @@ const patches=[
 ];
 // Pull a low bank up to meet each root. In the normal view most of it
 // is below the sill. Looking down reveals the stones under the plants.
-function vergeBank(index,w,h){
+function vergeBank(index,w,h,start){
  const bank=sheet(w,h),g=bank.getContext('2d');
  const tile=sheet(1496,204),b=tile.getContext('2d',{willReadFrequently:true});
  b.drawImage(terrainMaster,20,796,1496,196,0,0,1496,196);
@@ -230,19 +230,20 @@ function vergeBank(index,w,h){
  }
  const center=-leftEdge[index+13];
  for(let x=0;x<w;x++){
-  const u=x-center;
+  const u=x+start-center;
   let edge=index?488:470;
   for(const [,pos,root,size,width] of patches[index]){
    const dx=(u-pos)/(Math.abs(width)*.91+17);
    edge=Math.min(edge,root-Math.min(11,size*.17)+9*dx*dx);
   }
-  const sx=Math.abs((x*2+index*390)%2990-1495);
+  const sx=Math.abs(((x+start)*2+index*390)%2990-1495);
   let avg=0;
   for(let k=-15;k<=15;k+=3)avg+=horizon[Math.min(1495,Math.max(0,sx+k))];
   const y=Math.round(edge-vergePlanes[index][5]-avg/22);
   g.drawImage(tile,sx,0,1,194,x,y,1,97);
   g.drawImage(tile,sx,155,1,39,x,y+97,1,70);
  }
+ tile.width=1;
  const shadow=g.createLinearGradient(0,283,0,382);
  shadow.addColorStop(0,index?'#1920364a':'#23355426');
  shadow.addColorStop(1,index?'#101725ff':'#191f2fff');
@@ -250,12 +251,13 @@ function vergeBank(index,w,h){
  return bank;
 }
 
-function growVerge(index){
- const [,,,w,h]=vergePlanes[index],c=sheet(w,h);
+function growVerge(index,start,w){
+ const h=vergePlanes[index][4],c=sheet(w,h);
  const g=c.getContext('2d',{willReadFrequently:true});
- g.drawImage(vergeBank(index,w,h),0,0);g.translate(-leftEdge[index+13],0);
+ const turf=vergeBank(index,w,h,start);g.drawImage(turf,0,0);turf.width=1;g.translate(-leftEdge[index+13]-start,0);
  g.imageSmoothingQuality='high';
  for(const [id,x,root,size,width] of patches[index]){
+  if(Math.abs(x-leftEdge[index+13]-start-w/2)>w/2+Math.abs(width))continue;
   const top=root-vergePlanes[index][5]-size;
   const row=Math.floor(id/4),col=id%4;
   const l=[[45,383,790,1140],[5,379,778,1143],[0,376,768,1145]][row][col];
@@ -288,6 +290,7 @@ let valleyLayers;
 // The old coordinates and speeds stay in world units. Grow to the right
 // from the original left boundaries instead of recentering the paintings.
 const trailArt=new Image(),passArt=new Image();
+const originalPlanes=planes.map(p=>p.slice());
 const leftEdge=planes.map(p=>(1000-p[3])/2);
 const longWidths=[1240,1320,1380,2980,2980,3250,3670,4440,5030,2980,2980,2980,2980,5880,5880];
 const forestIndex={grove:5,aspen:6,pine:7};
@@ -398,10 +401,8 @@ function sideSteps(g){
  g.restore();
 }
 
-function buildTrail(old){
- const c=sheet(2775,554),g=c.getContext('2d',{willReadFrequently:true});
- const x=1384+455,w=936,h=394;
- g.drawImage(old,0,117,1910,437);
+function timberSection(){
+ const w=936,h=394;
  const tail=sheet(w,554),t=tail.getContext('2d',{willReadFrequently:true});
  // The first 80% covers the climb and gap, leaving a broad landing.
  const seam=Math.round(trailArt.width*.80);
@@ -419,18 +420,7 @@ function buildTrail(old){
  const shade=t.createLinearGradient(0,256,0,500);
  shade.addColorStop(0,'#1a121f00');shade.addColorStop(1,'#1f1825f7');
  t.globalCompositeOperation='source-atop';t.fillStyle=shade;t.fillRect(0,256,w,298);
- const merge=g.getImageData(x,0,71,554),oldInk=merge.data;
- const fresh=t.getImageData(0,0,71,554).data;
- for(let v=0;v<554;v++)for(let u=0;u<71;u++){
-  const p=(v*71+u)*4;
-  const f=Math.max(0,Math.min(1,(u-17+4*Math.sin(v*.16))/48));
-  const k=f*f*(3-2*f),oa=oldInk[p+3]*(1-k),na=fresh[p+3]*k;
-  if(oa+na>0)for(let j=0;j<3;j++)oldInk[p+j]=(oldInk[p+j]*oa+fresh[p+j]*na)/(oa+na);
-  oldInk[p+3]=oa+na;
- }
- g.putImageData(merge,x,0);
- g.drawImage(tail,71,0,w-71,554,x+71,0,w-71,554);
- return c;
+ return tail;
 }
 // Shape the ends of the old cards at load time. The two meadows bend
 // down past the skyline of the next bank. No opacity ramp through trees.
@@ -469,7 +459,7 @@ function closeRidge(g,i,old,w,h,top){
 }
 
 function lengthenValley(i,old){
- const [, , ,w,h,top]=planes[i],width=longWidths[i];
+ const [, , ,w,h,top]=originalPlanes[i],width=longWidths[i];
  const c=sheet(width,h),g=c.getContext('2d');
  g.translate(-leftEdge[i],-top);
  const deep=i===9||i===10||i===11;
@@ -577,9 +567,9 @@ function addHollowTrees(g,key){
  }
  g.restore();
 }
-function thornTrail(old){
- const c=sheet(3740,554),g=c.getContext('2d',{willReadFrequently:true});
- const start=2240,w=c.width+leftEdge[8]-start,at=start-leftEdge[8];
+function thornSection(){
+ const c=sheet(1045,554),g=c.getContext('2d',{willReadFrequently:true});
+ const w=c.width;
  const path=sheet(w,554),d=path.getContext('2d',{willReadFrequently:true});
  // Low rolling path. Use a small grade correction at the old landing.
  for(let x=0;x<w;x++){
@@ -598,21 +588,7 @@ function thornTrail(old){
  shadow.addColorStop(0,'#1a121f00');shadow.addColorStop(1,'#1f1825fa');
  d.globalCompositeOperation='source-atop';d.fillStyle=shadow;d.fillRect(0,253,w,301);
  d.globalCompositeOperation='source-over';
- // Blend within the overlap on the landing, beyond the old jump.
- const overlap=old.width-at;
- const prev=old.getContext('2d').getImageData(at,0,overlap,554).data;
- const join=d.getImageData(0,0,overlap,554),a=join.data;
- for(let j=0;j<554;j++)for(let x=0;x<overlap;x++){
-  const k=4*(j*overlap+x);
-  let f=Math.max(0,Math.min(1,(x-9+5*Math.sin(j*.14))/(overlap-22)));
-  f=f*f*(3-2*f);
-  const b=f*a[k+3],o=(1-f)*prev[k+3];
-  if(b+o)for(let i=0;i<3;i++)a[k+i]=(a[k+i]*b+prev[k+i]*o)/(b+o);
-  a[k+3]=b+o;
- }
- d.putImageData(join,0,0);
- g.drawImage(old,0,0,at,554,0,0,at,554);
- g.save();g.translate(at,-156);
+ g.save();g.translate(0,-156);
  // Cut a shallow pocket; preserve the proper silhouette of both lips.
  const pit=67;
  g.translate(pit,0);
@@ -675,9 +651,9 @@ function prepareMeadow(){
 }
 // Reuse the alpine trail strip. Offset the rows by the painted centreline
 // to retain small bumps while cancelling most of the grade.
-function meadowTrail(old){
- const c=sheet(longWidths[8],554),g=c.getContext('2d',{willReadFrequently:true});
- const start=3180,offset=start-leftEdge[8],w=c.width-offset;
+function meadowSection(){
+ const c=sheet(1395,554),g=c.getContext('2d',{willReadFrequently:true});
+ const start=3180,w=c.width;
  const section=sheet(w,554),d=section.getContext('2d',{willReadFrequently:true});
  const profile=[[0,791],[109,793],[203,786],[310,771],[414,780],[568,798],[717,789],[816,776],[975,765],[1040,755],[1120,770],[1205,787],[1315,783],[1446,773],[1535,778]];
  for(let j=0;j<w;j++){
@@ -694,21 +670,8 @@ function meadowTrail(old){
  const shadow=d.createLinearGradient(0,260,0,450);
  shadow.addColorStop(0,'#1a121f00');shadow.addColorStop(1,'#1f1825fa');
  d.globalCompositeOperation='source-atop';d.fillStyle=shadow;d.fillRect(0,260,w,294);
- const overlap=old.width-offset;
- const prev=old.getContext('2d').getImageData(offset,0,overlap,554).data;
- const join=d.getImageData(0,0,overlap,554),a=join.data;
- for(let j=0;j<554;j++)for(let x=0;x<overlap;x++){
-  const k=4*(j*overlap+x);
-  let f=Math.min(1,Math.max(0,(x-18+4*Math.sin(j*.11))/(overlap-34)));
-  f=f*f*(3-2*f);
-  const b=f*a[k+3],o=(1-f)*prev[k+3];
-  if(b+o)for(let i=0;i<3;i++)a[k+i]=(a[k+i]*b+prev[k+i]*o)/(b+o);
-  a[k+3]=b+o;
- }
- d.putImageData(join,0,0);
- g.drawImage(old,0,0,offset,554,0,0,offset,554);
- g.drawImage(section,offset,0);
- g.save();g.translate(-leftEdge[8],-156);g.imageSmoothingQuality='high';
+ g.drawImage(section,0,0);section.width=1;
+ g.save();g.translate(-start,-156);g.imageSmoothingQuality='high';
  function outcrop(x,y,w,h,flip=1){
   g.save();g.translate(x,y);g.scale(flip,1);
   g.drawImage(hollow,990,420,540,220,-w/2,-h,w,h);g.restore();
@@ -751,11 +714,11 @@ function meadowTrail(old){
 }
 
 function continueMap(){
- layers[8]=meadowTrail(thornTrail(buildTrail(layers[8])));
+
  planes[8][4]=554;planes[8][5]=156;
  for(const i of [3,4,9,10,11,12]){
-  if(i<9)layers[i]=lengthenValley(i,layers[i]);
-  else valleyLayers[i-9]=lengthenValley(i,valleyLayers[i-9]);
+  const list=i<9?layers:valleyLayers,k=i<9?i:i-9,src=list[k];
+  list[k]=lengthenValley(i,src);src.width=1;
  }
  planes.forEach((p,i)=>p[3]=longWidths[i]);
 }
@@ -826,10 +789,11 @@ function ridge(key,w,h){
  g.fillStyle=blend;g.fillRect(0,drawH*2-19,c.width,c.height);
  tint(g,color);return c;
 }
-function forest(key,w,h,top){
+function forest(key,w,h,top,start,count){
  const {trees,ground,shift,tint:color}=groups[key],iPlane=forestIndex[key];
- const width=longWidths[iPlane],c=sheet(Math.min(4000,width*2),h*2),g=c.getContext('2d');
- const center=-leftEdge[iPlane],scale=c.width/width;
+ const width=longWidths[iPlane],c=sheet(count,h*2),g=c.getContext('2d',{willReadFrequently:true});
+ const center=-leftEdge[iPlane],scale=4000/width;
+ g.translate(-start,0);
  g.scale(scale,2);g.translate(center,-top);
  // A continuous undulating bank beneath the original rocky root mounds.
  // The source is opaque from row 930 through 989, even at the lowest saddle.
@@ -839,7 +803,7 @@ function forest(key,w,h,top){
  const shade=b.createLinearGradient(0,140,0,295);
  shade.addColorStop(0,'#162a3100');shade.addColorStop(1,'#17232a');
  b.fillStyle=shade;b.fillRect(0,140,bank.width,280);
- for(let i=0;i<c.width;i++){
+ for(let i=start;i<start+count;i++){
   const x=i/scale-center;
   let edge=ground+6*Math.sin((x+shift)/84)+4*Math.sin((x+shift)/43);
   for(const [,u,v,size] of trees){
@@ -849,7 +813,8 @@ function forest(key,w,h,top){
   const offset=Math.floor(Math.abs((i*2/scale+shift*2+bank.width*2)%(bank.width*2)-bank.width));
   g.drawImage(bank,Math.min(offset,bank.width-1),0,1,420,x,Math.round(2*(edge-14))*.5,1/scale,210);
  }
- for(const tree of trees)plant(g,tree);
+ bank.width=1;
+ for(const tree of trees)if(Math.abs((tree[1]+center)*scale-start-count/2)<count/2+tree[3]*scale)plant(g,tree);
  addHollowTrees(g,key);
  tint(g,color);return c;
 }
@@ -1009,10 +974,10 @@ function valleyCuts(source){
 }
 
 function cut(){
- for(const [key,y,h,w,height,top] of landscape){
+ layers.length=0;
+ for(const [key,y,h,w,height,top] of originalPlanes.slice(0,5)){
   if(key===0)layers.push(skyArt());
   else if(ridges[key])layers.push(ridge(key,w,height));
-  else if(groups[key])layers.push(forest(key,w,height,top));
   else{
    const c=sheet(art.width,h+[0,108,136][key]),pen=c.getContext('2d');
    pen.save();pen.clip(new Path2D(maskPaths[key]),'evenodd');pen.drawImage(art,0,-y);pen.restore();
@@ -1280,17 +1245,29 @@ async function prepare(){
   desktopGL=view.getContext('webgl2',{alpha:true,depth:false,stencil:false,antialias:false,premultipliedAlpha:true});
   if(!desktopGL)throw Error('Using canvas fallback');
   const rim=await frameArt();
-  renderer=program(desktopGL,rim);
-  sunButton.hidden=false;$('switches').hidden=false;$('normal-control').hidden=false;
+  let generation=0;
+  const boot=async()=>{
+   const version=++generation;
+   if(layers.length===0){cut();continueMap()}
+   const next=program(desktopGL,rim);
+   try{await next.ready}catch(err){next.release();throw err}
+   if(version!==generation||desktopGL.isContextLost()){next.release();return}
+   renderer=next;
+  };
   if(window.ResizeObserver)new ResizeObserver(sizeView).observe(stage);
-  view.addEventListener('webglcontextlost',e=>{e.preventDefault();renderer=null});
+  view.addEventListener('webglcontextlost',e=>{e.preventDefault();++generation;renderer?.release();renderer=null});
   view.addEventListener('webglcontextrestored',()=>{
-   renderer=program(desktopGL,rim);if(!session)paint();
+   boot().then(()=>{if(!session)paint()}).catch(e=>{console.error(e);say('Reload to restore the landscape.',true)});
   });
+  await boot();
+  sunButton.hidden=false;$('switches').hidden=false;$('normal-control').hidden=false;
  }catch(err){
   console.warn(err);
+  sunButton.hidden=true;$('switches').hidden=true;$('normal-control').hidden=true;
+  if(!layers.length){cut();continueMap()}
   const flat=sheet(view.width,view.height);
   flat.id='view';view.replaceWith(flat);ctx=flat.getContext('2d');
+  fallbackCache=flatCache();await fallbackCache.ready;
  }
 }
 function paint(){
@@ -1302,14 +1279,16 @@ function paint(){
   return;
  }
  if(!ctx)return;
- if(layers.length!==landscape.length)return;
+ if(!fallbackCache)return;
+ const shown=fallbackCache.seek(pan);
  ctx.setTransform(2,0,0,2,56,56);
  ctx.clearRect(-28,-28,1056,506);
  ctx.save();ctx.beginPath();ctx.rect(-1,-1,1002,452);ctx.clip();
  for(const i of backToFront){
   const [,,,w,h,t,delta]=planes[i];
-  const source=i<9?layers[i]:i<13?valleyLayers[i-9]:verges[i-13];
-  ctx.drawImage(source,leftEdge[i]-delta*pan,t,w,h);
+  const x=leftEdge[i]-delta*shown;
+  if(layout[i])fallbackCache.paint(ctx,i,x,t,w,h);
+  else ctx.drawImage(i<9?layers[i]:valleyLayers[i-9],x,t,w,h);
  }
  ctx.lineWidth=6;ctx.strokeStyle='#27162288';ctx.shadowBlur=26;ctx.shadowColor='#24101c';ctx.strokeRect(-3,-3,1006,456);ctx.restore();
 }
@@ -1356,7 +1335,7 @@ document.addEventListener('visibilitychange',()=>{hold=0;drag=null});
 const hollowSource=new Image();
 art.onload=async()=>{
  try{await Promise.all([terrainMaster.decode(),treeMaster.decode(),meadowArt.decode(),pineTip.decode(),trailArt.decode(),passArt.decode(),hollowSource.decode()])}catch{say('The terrain illustration could not load. Please reload.',true);return}
- prepareHollow();prepareMeadow();cut();continueMap();hollow=null;hollowSource.removeAttribute("src");verges=[growVerge(0),growVerge(1)];await prepare();
+ prepareHollow();prepareMeadow();cut();continueMap();hollowSource.removeAttribute("src");await prepare();
  if(renderer)sizeView(false);
  paint();say(hint);
  if(!topLevel&&isQuest){
@@ -1408,8 +1387,8 @@ function soften(field,w,h,r){
 // One RG8 array for the three nearby planes. R is ambient light retained,
 // G is the relative highlight weight. These are estimates from the painting.
 // Use texture coordinates so lighting stays attached to each layer as it pans.
-const matW=896,matH=352;
-function bakeMaterial(i,w,h,pixels,height,mid,wide){
+
+function bakeMaterial(i,w,h,pixels,height,mid,wide,border,matW,matH){
  const map=new Uint8Array(matW*matH*2);
  const sat=x=>Math.max(0,Math.min(1,x));
  for(let y=0;y<matH;y++){
@@ -1418,7 +1397,7 @@ function bakeMaterial(i,w,h,pixels,height,mid,wide){
   const canopy=sat((324-level)/64);
   const bank=sat((level-331)/43);
   for(let x=0;x<matW;x++){
-   const sx=Math.min(w-1,Math.floor((x+.5)*w/matW));
+   const sx=Math.min(w-1,border+Math.floor((x+.5)*(w-2*border)/matW));
    const k=sy*w+sx,j=k*4,t=2*(y*matW+x);
    const coverage=pixels[j+3]/255;
    map[t]=255;
@@ -1446,10 +1425,8 @@ function bakeMaterial(i,w,h,pixels,height,mid,wide){
  return map;
 }
 
-function relief(i){
- const src=i>=13?verges[i-13]:layers[i],w=Math.min(src.width,planes[i][3]),h=Math.min(src.height,planes[i][4]);
- const c=sheet(w,h),g=c.getContext('2d',{willReadFrequently:true});
- g.drawImage(src,0,0,w,h);
+function relief(i,c,border,matW,matH){
+ const w=c.width,h=c.height,g=c.getContext('2d',{willReadFrequently:true});
  const pixels=g.getImageData(0,0,w,h).data,normal=new Uint8Array(w*h*4);
  const value=new Uint8Array(w*h);
  for(let k=0;k<value.length;k++){
@@ -1480,8 +1457,268 @@ function relief(i){
   }
  }
  c.width=c.height=1;
- return {w,h,normal,material:i>=13?null:bakeMaterial(i,w,h,pixels,value,mid,wide)};
+ return {w,h,normal,material:i>=13?null:bakeMaterial(i,w,h,pixels,value,mid,wide,border,matW,matH)};
 }
+// Streaming policy. Widths are in the original painted pixels. The cache
+// moves in 256-pixel increments and the shader samples it with REPEAT.
+// Each row is [source width, source height, slots, normal pixels per slot].
+// The 4000px source widths preserve the existing forest sampling grids.
+const layout={
+ 5:[4000,1020,10,0],6:[4000,1280,9,235],7:[4000,1520,8,256],
+ 8:[5030,554,8,256],13:[5880,406,7,256],14:[5880,406,7,256]
+};
+const moving=Object.keys(layout).map(Number);
+function cacheWidth(i,w){return layout[i]?w*256*layout[i][2]/layout[i][0]:w}
+let fallbackCache;
+function firstSection(){
+ const body=sheet(art.width,425),p=body.getContext('2d');
+ p.save();p.clip(new Path2D(maskPaths[2]),'evenodd');p.drawImage(art,0,-965);p.restore();
+ extend(p,art,0,1204,art.width,50,288,425,70);
+ const shadow=p.createLinearGradient(0,285,0,425);
+ shadow.addColorStop(0,'#15202800');shadow.addColorStop(1,'#241a20');
+ p.fillStyle=shadow;p.fillRect(0,285,body.width,140);
+ const out=sheet(1910,554);out.getContext('2d').drawImage(body,0,117,1910,437);
+ body.width=1;return out;
+}
+// One local road artboard and its neighbour at most. Blend using the same
+// coefficients as the original continuous painting, in section coordinates.
+function makeRoad(){
+ const pieces=[[0,1910,firstSection],[1839,936,timberSection],
+               [2695,1045,thornSection],[3635,1395,meadowSection]];
+ const recent=new Map();
+ function get(k){
+  if(!recent.has(k)){
+   if(recent.size===2){
+    const oldest=recent.keys().next().value;
+    recent.get(oldest).width=1;recent.delete(oldest);
+   }
+   recent.set(k,pieces[k][2]());
+  }
+  const c=recent.get(k);recent.delete(k);recent.set(k,c);return c;
+ }
+ return (start,width)=>{
+  const out=sheet(width,554),g=out.getContext('2d',{willReadFrequently:true});
+  pieces.forEach(([x,w],i)=>{
+   if(x+w<=start||x>=start+width)return;
+   const img=get(i),u=x-start;
+   const overlap=i?pieces[i-1][0]+pieces[i-1][1]-x:0;
+   if(overlap&&start<x+overlap){
+    const join=g.getImageData(u,0,overlap,554),a=join.data;
+    const b=img.getContext('2d').getImageData(0,0,overlap,554).data;
+    for(let y=0;y<554;y++)for(let j=0;j<overlap;j++){
+     let f=i===1?(j-17+4*Math.sin(y*.16))/48:
+           i===2?(j-9+5*Math.sin(y*.14))/(overlap-22):(j-18+4*Math.sin(y*.11))/(overlap-34);
+     f=Math.min(1,Math.max(0,f));f=f*f*(3-2*f);
+     const p=(y*overlap+j)*4,old=(1-f)*a[p+3],add=f*b[p+3];
+     if(old+add)for(let k=0;k<3;k++)a[p+k]=(a[p+k]*old+b[p+k]*add)/(old+add);
+     a[p+3]=old+add;
+    }
+    g.putImageData(join,u,0);
+   }
+   g.drawImage(img,overlap,0,w-overlap,554,u+overlap,0,w-overlap,554);
+  });
+  return out;
+ };
+}
+// Make one column plus a margin wider than both normal-map blur radii.
+// Only the interior is uploaded. Reflect the ends of the level, not the
+// borders between adjacent columns.
+function painter(data){
+ const road=makeRoad();
+ return function paintColumn({i,n,flat}){
+  const [width,h,,nw]=data.layout[i],x=n*256;
+  const margin=flat||!nw?0:24;
+  const padded=sheet(256+2*margin,h),g=padded.getContext('2d',{willReadFrequently:true});
+  for(let pos=x-margin;pos<x+256+margin;){
+   const side=Math.floor(pos/width),flip=side%2!==0;
+   const count=Math.min((side+1)*width,x+256+margin)-pos;
+   const from=flip?(side+1)*width-pos-count:pos-side*width;
+   let piece;
+   if(i===8)piece=road(from,count);
+   else if(i>=13)piece=growVerge(i-13,from,count);
+   else{
+    const [key,,,w,height,top]=data.originalPlanes[i];
+    piece=forest(key,w,height,top,from,count);
+   }
+   g.save();g.translate(pos-x+margin+(flip?count:0),0);if(flip)g.scale(-1,1);
+   g.drawImage(piece,0,0);g.restore();piece.width=1;pos+=count;
+  }
+  const bytes=g.getImageData(margin,0,256,h).data;
+  const color=new Uint8Array(bytes.buffer);
+  const result={i,n,color};
+  if(!flat){
+   // UNPACK_PREMULTIPLY_ALPHA_WEBGL is disabled for raw normal data.
+   for(let j=0;j<color.length;j+=4){
+    const alpha=color[j+3];
+    if(alpha<255)for(let k=j;k<j+3;k++)color[k]=Math.round(color[k]*alpha/255);
+   }
+   if(nw){
+    const height=data.planes[i][4],border=22,full=nw+2*border;
+    const temp=sheet(full,height),b=temp.getContext('2d',{willReadFrequently:true});
+    b.drawImage(padded,border-margin*nw/256,0,padded.width*nw/256,height);
+    const map=relief(i,temp,border,i===6?64:72,352);
+    const normal=new Uint8Array(nw*height*4);
+    for(let y=0;y<height;y++){
+     const k=4*(y*full+border);
+     normal.set(map.normal.subarray(k,k+nw*4),y*nw*4);
+    }
+    result.normal=normal;result.material=map.material;
+   }
+  }
+  padded.width=1;
+  return result;
+ };
+}
+// The worker and fallback share the very same drawing functions and the
+// original sprite atlases. No downloaded worker, duplicate scene or redraw.
+async function tileSource(){
+ const data={layout,planes,originalPlanes,groups,forestIndex,edges,roots,patches,
+             leftEdge,longWidths,vergePlanes,landscape,stairRun,maskPaths:[,,maskPaths[2]]};
+ const images={art,treeMaster,meadowArt,pineTip,passArt,hollow,trailArt,terrainMaster};
+ let worker,url,local,waiting;
+ const fallback=()=>{
+  worker?.terminate();worker=null;
+  if(url){URL.revokeObjectURL(url);url=null}
+  local=painter(data);
+ };
+ if(typeof Worker==='function'&&typeof OffscreenCanvas==='function'&&typeof createImageBitmap==='function'){
+  try{
+   const defs=[firstSection,timberSection,sideSteps,thornSection,meadowSection,makeRoad,
+    passTree,passCrop,forest,plant,addHollowTrees,vergeBank,growVerge,extend,tint,
+    soften,bakeMaterial,relief,painter].map(fn=>fn.toString()).join('\n');
+   const code="'use strict';\n"+defs+`
+    function sheet(w,h){return new OffscreenCanvas(w,h)}
+    let render;
+    onmessage=({data})=>{
+     if(!render){Object.assign(self,data);render=painter(data);postMessage('ready');return}
+     const tile=render(data);
+     postMessage(tile,[tile.color,tile.normal,tile.material].filter(Boolean).map(a=>a.buffer));
+    };`;
+   url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+   worker=new Worker(url);
+   const handshake=new Promise((resolve,reject)=>{
+    worker.onmessage=resolve;worker.onerror=reject;
+   });
+   handshake.catch(()=>{});
+   const list=await Promise.all(Object.values(images).map(img=>createImageBitmap(img)));
+   const atlases=Object.fromEntries(Object.keys(images).map((k,j)=>[k,list[j]]));
+   worker.postMessage({...data,...atlases},list);
+   await handshake;
+   URL.revokeObjectURL(url);url=null;
+   worker.onmessage=e=>{const task=waiting;waiting=null;task.resolve(e.data)};
+   worker.onerror=e=>{
+    e.preventDefault();fallback();
+    if(waiting){const {job,resolve,reject}=waiting;waiting=null;try{resolve(local(job))}catch(err){reject(err)}}
+   };
+  }catch(e){fallback()}
+ }else fallback();
+ return {
+  get threaded(){return !!worker},
+  get(job){
+   if(worker)return new Promise((resolve,reject)=>{waiting={job,resolve,reject};worker.postMessage(job)});
+   return new Promise(resolve=>setTimeout(resolve,0)).then(()=>local(job));
+  },
+  close(){worker?.terminate();worker=null;local=null;waiting?.resolve(null);waiting=null}
+ };
+}
+// Swap columns only between frames. During a long jump the previous view
+// stays live for both eyes until all six layers of the new view are ready.
+// At walking speed the spare columns are ready well before the frame edge.
+function slot(i,n){const k=layout[i][2];return (n%k+k)%k}
+function columnCache(upload,finish,flat=false){
+ let requested=pan,shown=pan,source=null,stopped=false,pending=false,loaded=0;
+ const resident={},base={},staging=new Map();
+ for(const i of moving)resident[i]=new Array(layout[i][2]);
+ function center(i,x){
+  return (500-leftEdge[i]+planes[i][6]*x)*layout[i][0]/planes[i][3];
+ }
+ function start(i,x){return Math.round(center(i,x)/256-layout[i][2]/2)}
+ function matches(x){return moving.every(i=>base[i]===start(i,x))}
+ function fits(x,positions=base){
+  return moving.every(i=>{
+   const [pixels,,count]=layout[i];
+   const limit=count*128;
+   // Includes space for a near, off-centre eye and the oblique sun mask.
+   const reach=session?(i>=13?642:i===8?730:i===7?801:865):570;
+   const pad=reach*pixels/planes[i][3];
+   return Math.abs(center(i,x)-positions[i]*256-limit)<limit-pad;
+  });
+ }
+ async function pump(initial){
+  pending=true;
+  if(initial)source=await tileSource();
+  if(stopped){source.close();return}
+  while(!stopped){
+   const starts={},jobs=[],wanted=new Set();
+   for(const i of moving){
+    const left=starts[i]=start(i,requested);
+    for(let n=left;n<left+layout[i][2];n++){
+     if(resident[i][slot(i,n)]===n)continue;
+     const key=i+':'+n;wanted.add(key);jobs.push({i,n,key,flat});
+    }
+   }
+   for(const key of staging.keys())if(!wanted.has(key))staging.delete(key);
+   let stale=false;
+   for(const job of jobs){
+    if(staging.has(job.key))continue;
+    const tile=await source.get(job);
+    if(stopped)return;
+    loaded++;
+    if(initial){
+     upload(tile);resident[job.i][slot(job.i,job.n)]=job.n;
+    }else{
+     staging.set(job.key,tile);
+     if(moving.some(i=>Math.abs(starts[i]-start(i,requested))>1)){stale=true;break}
+    }
+   }
+   if(stale||(!initial&&!fits(requested,starts)))continue;
+   for(const tile of staging.values()){
+    upload(tile);resident[tile.i][slot(tile.i,tile.n)]=tile.n;
+   }
+   staging.clear();finish();Object.assign(base,starts);
+   // Do not expose a half-updated ring to the next frame.
+   shown=requested;
+   if(initial||matches(requested))break;
+  }
+  pending=false;
+  if(!initial&&!session)wake();
+ }
+ return {
+  ready:pump(true),
+  seek(x){
+   requested=x;
+   if(!pending&&!stopped&&!matches(x))pump(false).catch(e=>{
+    console.error(e);stopped=true;staging.clear();source?.close();say('The trail could not reload. Refresh the window.',true);
+   });
+   if(fits(x))shown=x;
+   return shown;
+  },
+  get state(){return {shown,requested,pending,loaded,threaded:!!source?.threaded,
+   slots:moving.reduce((sum,i)=>sum+resident[i].length,0),staged:staging.size}},
+  stop(){stopped=true;staging.clear();source?.close()}
+ };
+}
+function flatCache(){
+ const slots={};
+ for(const i of moving)slots[i]=[];
+ const cache=columnCache(({i,n,color})=>{
+  const index=slot(i,n),h=layout[i][1];
+  const c=slots[i][index]?.c||sheet(256,h);
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(color.buffer),256,h),0,0);
+  slots[i][index]={n,c};
+ },()=>{},true);
+ cache.paint=(ctx,i,x,y,w,h)=>{
+  const width=w*256/layout[i][0];
+  for(const {n,c} of slots[i]){
+   const l=x+n*width;
+   if(l+width<0||l>1000)continue;
+   const u=Math.round(l*2)*.5,v=Math.round((l+width)*2)*.5;
+   ctx.drawImage(c,u,y,v-u,h);
+  }
+ };
+ return cache;
+}
+
 const vertex=`#version 300 es
 precision highp float;
 uniform mat4 model,eye,proj;
@@ -1786,73 +2023,78 @@ function program(gl,rim){
  gl.useProgram(p);
  const loc=k=>gl.getUniformLocation(p,k);
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
- const materialTex=gl.createTexture(),array=gl.TEXTURE_2D_ARRAY;
- gl.activeTexture(gl.TEXTURE0+13);
- gl.bindTexture(array,materialTex);
- gl.texStorage3D(array,1+Math.floor(Math.log2(Math.max(matW,matH))),gl.RG8,matW,matH,3);
- gl.texParameteri(array,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);
- gl.texParameteri(array,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- gl.texParameteri(array,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
- gl.texParameteri(array,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
- gl.uniform1i(loc('materials'),13);
- const stack=gl.createTexture();
- gl.activeTexture(gl.TEXTURE0+15);gl.bindTexture(array,stack);
+ const textures=[],array=gl.TEXTURE_2D_ARRAY,plane=gl.TEXTURE_2D;
+ const dirty=new Set();
+ function bind(unit){
+  const target=unit>=13?array:plane;
+  gl.activeTexture(gl.TEXTURE0+unit);
+  gl.bindTexture(target,textures[unit]);return target;
+ }
+ function allocate(unit,name,w,h,depth=0,rolling=false){
+  textures[unit]=gl.createTexture();
+  const target=bind(unit),levels=1+Math.floor(Math.log2(Math.max(w,h)));
+  if(depth)gl.texStorage3D(target,levels,unit===13?gl.RG8:gl.RGBA8,w,h,depth);
+  else gl.texStorage2D(target,levels,gl.RGBA8,w,h);
+  gl.texParameteri(target,gl.TEXTURE_WRAP_S,rolling?gl.REPEAT:unit===9?gl.CLAMP_TO_EDGE:gl.MIRRORED_REPEAT);
+  gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.uniform1i(loc(name),unit);
+ }
+ const names=['sky','farHill','nearHill','foothillWoods','valley','trees','aspens','pines','path','wood','aspenRelief','pineRelief','trailRelief'];
+ // No CPU copies of the distant panorama are necessary after transfer.
+ for(const unit of [0,1,2,3,4,9]){
+  const source=unit===9?rim:layers[unit];
+  allocate(unit,names[unit],source.width,source.height);
+  gl.texSubImage2D(plane,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,source);
+  gl.generateMipmap(plane);
+  if(unit!==9)source.width=1;
+ }
+ layers.length=0;
  const {width,height}=valleyLayers[0];
- gl.texStorage3D(array,1+Math.floor(Math.log2(Math.max(width,height))),gl.RGBA8,width,height,valleyLayers.length);
- gl.texParameteri(array,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);
- gl.texParameteri(array,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- gl.texParameteri(array,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
- gl.texParameteri(array,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
- valleyLayers.forEach((c,i)=>gl.texSubImage3D(array,0,0,0,i,width,height,1,gl.RGBA,gl.UNSIGNED_BYTE,c));
- gl.generateMipmap(array);
- gl.uniform1i(loc('valleyStack'),15);
- // Unit 14 holds the room slider on TEXTURE_2D. Its separate array
- // binding stays available to the landscape, including in stereo.
- const flora=gl.createTexture();
- gl.activeTexture(gl.TEXTURE0+14);gl.bindTexture(array,flora);
- const [,,,fw,fh]=vergePlanes[0];
- gl.texStorage3D(array,1+Math.floor(Math.log2(fw)),gl.RGBA8,fw,fh,4);
- gl.texParameteri(array,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);
- gl.texParameteri(array,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- gl.texParameteri(array,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
- gl.texParameteri(array,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
- const strip=sheet(fw,fh),brush=strip.getContext('2d');
- verges.forEach((c,i)=>{
-  brush.clearRect(0,0,fw,fh);brush.drawImage(c,0,0,fw,fh);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
-  gl.texSubImage3D(array,0,0,0,i,fw,fh,1,gl.RGBA,gl.UNSIGNED_BYTE,strip);
+ allocate(15,'valleyStack',width,height,4);
+ valleyLayers.forEach((c,i)=>{
+  gl.texSubImage3D(array,0,0,0,i,width,height,1,gl.RGBA,gl.UNSIGNED_BYTE,c);c.width=1;
+ });
+ valleyLayers.length=0;gl.generateMipmap(array);
+ for(const i of [5,6,7,8]){
+  const [,h,count,nw]=layout[i];
+  allocate(i,names[i],256*count,h,0,true);
+  if(nw)allocate(i+4,names[i+4],nw*count,planes[i][4],0,true);
+ }
+ // Three material slices use the same world-space UVs.
+ allocate(13,'materials',576,352,3,true);
+ allocate(14,'meadow',256*layout[13][2],layout[13][1],4,true);
+ function upload({i,n,color,normal,material}){
+  const [,h,count,nw]=layout[i],s=slot(i,n);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
-  const {normal}=relief(13+i);
-  gl.texSubImage3D(array,0,0,0,i+2,fw,fh,1,gl.RGBA,gl.UNSIGNED_BYTE,normal);
+  if(i>=13){
+   bind(14);dirty.add(14);
+   gl.texSubImage3D(array,0,s*256,0,i-13,256,h,1,gl.RGBA,gl.UNSIGNED_BYTE,color);
+   gl.texSubImage3D(array,0,s*256,0,i-11,256,h,1,gl.RGBA,gl.UNSIGNED_BYTE,normal);
+  }else{
+   bind(i);dirty.add(i);
+   gl.texSubImage2D(plane,0,s*256,0,256,h,gl.RGBA,gl.UNSIGNED_BYTE,color);
+   if(normal){
+    bind(i+4);dirty.add(i+4);
+    gl.texSubImage2D(plane,0,s*nw,0,nw,planes[i][4],gl.RGBA,gl.UNSIGNED_BYTE,normal);
+    bind(13);dirty.add(13);
+    const mw=576/count;gl.texSubImage3D(array,0,s*mw,0,i-6,mw,352,1,gl.RG,gl.UNSIGNED_BYTE,material);
+   }
+  }
+ }
+ const cache=columnCache(upload,()=>{
+  for(const unit of dirty)gl.generateMipmap(bind(unit));
+  dirty.clear();
  });
- gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
- gl.generateMipmap(array);gl.uniform1i(loc('meadow'),14);
- const textures=[...layers,rim,6,7,8].map((source,i)=>{
-  const tex=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,i===layers.length?gl.CLAMP_TO_EDGE:gl.MIRRORED_REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  if(typeof source==='number'){
-   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
-   const map=relief(source);
-   gl.activeTexture(gl.TEXTURE0+13);
-   gl.texSubImage3D(array,0,0,0,source-6,matW,matH,1,gl.RG,gl.UNSIGNED_BYTE,map.material);
-   gl.activeTexture(gl.TEXTURE0+i);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,map.w,map.h,0,gl.RGBA,gl.UNSIGNED_BYTE,map.normal);
-  }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.uniform1i(loc(['sky','farHill','nearHill','foothillWoods','valley','trees','aspens','pines','path','wood','aspenRelief','pineRelief','trailRelief'][i]),i);
-  return tex;
- });
- gl.activeTexture(gl.TEXTURE0+13);gl.generateMipmap(array);
- textures.push(materialTex,stack,flora);
- gl.uniform4fv(loc('geometry[0]'),planes.flatMap(([,,,w,h,y],i)=>[leftEdge[i]-500,y-225,w,h]));
+ gl.uniform4fv(loc('geometry[0]'),planes.flatMap(([,,,w,h,y],i)=>[leftEdge[i]-500,y-225,cacheWidth(i,w),h]));
  gl.uniform1fv(loc('speed[0]'),planes.map(a=>a[6]));
  gl.uniform1fv(loc('distanceToPlane[0]'),planes.map(a=>a[7]));
  const u=Object.fromEntries(['model','proj','eye','viewer','offset','lit','reliefStrength','lamp','lampAxis'].map(k=>[k,loc(k)]));
  return {
+  cache,ready:cache.ready,
   draw(model,v,offset){
+   offset=cache.seek(offset);
    gl.useProgram(p);
    gl.uniformMatrix4fv(u.model,false,model);
    gl.uniformMatrix4fv(u.proj,false,v.projectionMatrix);
@@ -1865,7 +2107,7 @@ function program(gl,rim){
    gl.uniform3fv(u.lampAxis,beam.axis);
    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   },
-  release(){textures.forEach(t=>gl.deleteTexture(t));gl.deleteProgram(p)}
+  release(){cache.stop();textures.forEach(t=>gl.deleteTexture(t));gl.deleteProgram(p)}
  };
 }
 function anchor(transform){
