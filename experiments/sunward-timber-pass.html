@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Sunward · Timber Pass · Stone Meadow HD</title>
+<title>Sunward · Timber Pass · Briar Gorge HD</title>
 <style>
 :root{color-scheme:dark;--gold:#f2c382;--line:#edd8ad40;background:#0a1016}
 *{box-sizing:border-box}
@@ -133,7 +133,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <nav aria-label="Window controls">
 <div class="cluster">
 <button type="button" id="left" title="Pan left" aria-label="Pan left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-<div id="rail"><input type="range" id="pan" min="-1000" max="15200" value="15200" aria-label="Pan the landscape"></div>
+<div id="rail"><input type="range" id="pan" min="-1000" max="21600" value="20670" aria-label="Pan the landscape"></div>
 <button type="button" id="right" title="Pan right" aria-label="Pan right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 <div class="climb-buttons" role="group" aria-label="Ladder tree">
@@ -167,7 +167,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <button id="inkPicture" style="padding:0 16px">Current view PNG</button>
 <button id="inkClear" style="padding:0 16px">Clear</button>
 </div></div>
-<div id="status" role="status" class="loading">Loading Stone Meadow artwork…</div>
+<div id="status" role="status" class="loading">Loading Briar Gorge artwork…</div>
 <div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/cbbe6ba90c4c4160767f929ed0d526440deec153/experiments/sunward-timber-pass.html?tree">Open previous version</a></div>
 <script>
 // Install the escape route before reading the embedded artwork.
@@ -217,9 +217,9 @@ function imageLoaded(img){
   img.addEventListener('error',()=>reject(Error('Image unavailable')),{once:true});
  });
 }
-const hint=isQuest?'Stone Meadow · Drag right to return to Thorn Hollow.':'Stone Meadow · Pan left for Thorn Hollow, Timber Pass and High Pines. Use the arrow keys or drag the landscape.';
+const hint=isQuest?'Briar Gorge · Drag right for the two smaller pits or left for the far bank.':'Briar Gorge · Pan left for the two smaller pits or right for the far bank.';
 const trailEnd=Number(slider.max)/1000;
-let pan=trailEnd,target=trailEnd,hold=0,drag=null,raf=0,last=0,session=null;
+let pan=Number(slider.value)/1000,target=pan,hold=0,drag=null,raf=0,last=0,session=null;
 function say(t,warn=false){statusLine.textContent=t;statusLine.classList.toggle('warning',warn)}
 const clamp=v=>Math.max(-1,Math.min(trailEnd,v));
 // Source, crop top/height, projected width/height, top, pan travel and depth in meters.
@@ -1238,11 +1238,12 @@ function trailDepth(pixels,mid,wide,w,h,x0,normal){
   return [h,h];
  }
  const stones=[frontRow];
- const newRim=[9824,439,10040,472,10260,502,10500,525,10700,526,10940,500,11190,456,11335,440,11480,457,11615,454,11800,438,12020,408,12200,394,12380,395,12540,412,12720,440,12860,449,13120,476,13500,510,13810,521,14150,505,14500,466,14740,444,14970,451,15240,406,15430,401,15710,420,15960,460];
+ const newRim=[9824,439,10040,472,10260,502,10500,525,10700,526,10940,500,11190,456,11335,440,11480,457,11615,454,11800,438,12020,408,12200,394,12380,395,12540,412,12720,440,12860,449,13120,476,13500,510,13810,521,14150,505,14500,466,14740,444,14970,451,15240,406,15430,401,15710,420,15780,414,16064,385,16306,374,16756,413,17194,370,17500,392,17850,432,18250,394,19480,382,19950,418,20705,361,21500,433];
  const depth=new Float32Array(w*h);
  for(let x=0;x<w;x++){
   const u=x0+x;
-  if(u<0||u>=15960)continue;
+  if(u<0||u>=21500)continue;
+  if((u>16064&&u<16306)||(u>17194&&u<17500)||(u>18250&&u<19480))continue;
   const t=u/60,i=Math.floor(t),y0=u>=9824?profile(newRim,u):lip[i]+(lip[i+1]-lip[i])*(t-i);
   const step=u-3693;
   const stairs=step>=0&&step<=665;
@@ -1335,7 +1336,7 @@ const sources=new Map();
 // The ladder is independent of the two overlapping pine panels.
 function fetchPlate(i,j){
  const variant=i===7&&(j===2||j===3)?'-pinebank':'';
- const id=j==='wind'?'windcrest':j==='sprigs'?'spruce-ferns':j==='crest'?'suncrest':j==='fringe'?'suncrest-alpha':i+'-'+j+variant;
+ const id=j==='briar'?'briar':j==='wind'?'windcrest':j==='sprigs'?'spruce-ferns':j==='crest'?'suncrest':j==='fringe'?'suncrest-alpha':i+'-'+j+variant;
  if(!sources.has(id)){
   const get=async()=>{
    for(let attempt=0;attempt<2;attempt++){
@@ -1394,19 +1395,19 @@ function spansFor(i,n){
 // Each placement references a separate transparent cutout. The tree and fern
 // art is shared across columns and uses the same shading as its host plane.
 const sprigs={
- 6:[[4,1418,453,67],[6,3410,488,54],[5,3660,472,60],[2,4200,490,264],[1,4597,492,295],[2,4780,490,231],[0,5010,493,319]],
+ 6:[[4,1418,453,67],[6,3410,488,54],[5,3660,472,60],[2,4200,490,264],[1,4597,492,295],[2,4780,490,231],[0,5010,493,319],[2,5640,491,237],[0,6080,488,272],[1,6210,493,288],[2,6800,493,244]],
  7:[[5,1491,1026,53],[1,4125,1067,260],[0,4232,1075,181],[4,4363,1068,54],
-    [0,4838,1060,319],[1,5160,1070,205],[4,5190,1070,60],[2,5655,1076,306],[1,5750,1076,211],[5,5862,1070,53],[0,6170,1072,356]],
+    [0,4838,1060,319],[1,5160,1070,205],[4,5190,1070,60],[2,5655,1076,306],[1,5750,1076,211],[5,5862,1070,53],[0,6170,1072,356],[1,6820,1070,306],[2,7120,1070,240],[0,7840,1070,320],[1,8210,1060,225]],
  8:[[6,4060,190,49],[4,4088,188,23],
     [5,4921,189,28],[6,4919,224,19],[3,5228,232,27],[6,5555,195,19],
     [4,5674,187,32],[3,5667,224,20],[5,6188,151,24],
-    [4,6423,182,34],[6,6419,218,21],[6,6650,202,30],[3,6864,224,21],[5,7165,195,35],[3,7375,200,30],[4,7368,229,20],[4,7640,168,23],[6,7810,165,34]],
+    [4,6423,182,34],[6,6419,218,21],[6,6650,202,30],[3,6864,224,21],[5,7165,195,35],[3,7375,200,30],[4,7368,229,20],[4,7640,168,23],[6,7810,165,34],[5,7940,192,27],[3,8280,176,20],[6,8560,177,29],[4,8820,194,31],[3,9050,198,22],[6,9810,187,29],[4,10120,167,31]],
  13:[[0,2056,283,215],[2,2165,293,203],[1,2112,290,226],
      [6,2040,286,36],[3,2147,294,31],[4,2200,295,24],
      [3,5310,291,41],[5,5660,305,52],[1,6015,310,194],[4,5984,309,41],[6,6060,311,53],[3,6445,298,32],
-     [4,6750,305,36],[2,7060,311,177],[6,7035,313,49],[5,7112,317,38],[3,7490,301,51],[1,7930,311,214],[4,7980,314,49],[6,8240,303,50]],
+     [4,6750,305,36],[2,7060,311,177],[6,7035,313,49],[5,7112,317,38],[3,7490,301,51],[1,7930,311,214],[4,7980,314,49],[6,8240,303,50],[5,8550,307,56],[3,9140,307,43],[4,9720,313,64],[6,10070,312,54],[4,10334,291,28],[3,10645,310,35],[3,10940,300,39],[5,11180,312,61]],
  14:[[6,5870,310,57],[5,6250,288,40],[3,6620,305,64],[4,6870,309,41],
-     [5,7360,311,62],[6,7640,317,37],[4,8010,306,46],[3,8410,310,48],[5,8990,320,53]]
+     [5,7360,311,62],[6,7640,317,37],[4,8010,306,46],[3,8410,310,48],[5,8990,320,53],[6,9460,322,46],[3,10300,314,47],[4,10880,304,49],[5,12260,313,51]]
 };
 const cuts=[[228,5,266,783],[618,5,310,783],[1016,5,317,783],
  [8,795,346,218],[385,795,359,218],[771,795,349,218],[1150,795,377,218]];
@@ -1426,8 +1427,14 @@ function panelsFor(i,n){
  if(needsBase(i,n))for(const {first,last} of spansFor(i,n))for(let j=first;j<=last;j++)indices.add(j);
  if((i===5&&n*384+416>4660&&n*384-32<4950)||(i===6&&n*384+416>5536)||(i===7&&n*384+416>7392))indices.add('wind');
  if(sprigsIn(i,n).length)indices.add('sprigs');
+ if(i===13&&n*384-32<20840&&n*384+416>20500)indices.add("wind");
  if(i>=13&&sprigsIn(i,n,134).length)indices.add('wind');
- if(i===8&&n*384+416>9824){indices.add('crest');indices.add('fringe')}
+ if(i===8){
+  const l=n*384-32;
+  if(l+448>9824&&l<15960){indices.add('crest');indices.add('fringe')}
+  if(l+448>15590)indices.add('briar');
+  if(l+448>19950)indices.add('crest');
+ }
  return Array.from(indices);
 }
 // Filter the incoming strip in the worker instead of asking the GPU to
@@ -1555,6 +1562,63 @@ function painter(data){
    }
    g.restore();
   }
+  // All ledges and obstacles are in continuous, native trail coordinates.
+  // The bottom of each cliff continues below the window for tilted views.
+  // The repeating foreground sheet has a spruce directly in front
+  // of the thorns. Keep the grass bank and replace its foot with daisies.
+  if(i===13&&left<20840&&left+448>20500){
+   g.clearRect(20500-left,0,340,577);
+  }
+  if(blobs.briar){
+   const atlas=await get(8,'briar',blobs);
+   g.save();g.translate(-left,0);
+   g.clearRect(15700,0,4250,h);
+   const pits=[[16064,16306,378],[17194,17500,372],[18250,19480,392]];
+   for(const [lo,hi,y] of pits){
+    if(hi+105<left||lo-105>left+448)continue;
+    const shade=g.createLinearGradient(0,y-8,0,y+186);
+    shade.addColorStop(0,'rgba(26,16,36,0)');
+    shade.addColorStop(.41,'rgba(33,19,37,.8)');
+    shade.addColorStop(1,'#110e1b');
+    g.fillStyle=shade;g.fillRect(lo-105,y-8,hi-lo+210,h);
+   }
+   if(left+448>18130&&left<19600){
+    // Behind the front loops is a staggered, darker tangle.
+    g.save();g.translate(18865,0);
+    g.globalAlpha=.83;g.scale(-1,1);
+    g.drawImage(atlas,0,0,1536,362,-688,266,1390,351);
+    g.restore();
+    g.drawImage(atlas,0,0,1536,362,18185,303,1378,346);
+    g.drawImage(atlas,0,0,1536,362,18218,458,1268,296);
+   }
+   function cap(x,end,y,right,outer=false){
+    if(end<left||x>left+448)return;
+    const sw=outer?449:506,sx=right?970:566-sw;
+    g.drawImage(atlas,sx,666,sw,338,x,y,end-x,338);
+    g.drawImage(atlas,sx,980,sw,24,x,y+337,end-x,h-337-y);
+   }
+   cap(15700,16065,277,false,true);
+   cap(16305,16756,266,true);cap(16756,17195,266,false);
+   cap(17499,17850,286,true);cap(17850,18251,286,false);
+   cap(19479,19950,273,true,true);
+   // Keep some flat ground beyond the thorns.
+   if(left+448>19950){
+    const pathArt=await get(8,'crest',blobs);
+    g.drawImage(pathArt,0,520,1536,504,19950,223,1536,504);
+    g.fillStyle='#29202a';g.fillRect(19950,726,1536,h-726);
+   }
+   const stones=[[30,389,424,263],[490,390,585,262],[1107,388,410,264]];
+   function rock(id,x,y,w){
+    if(x+w<left||x>left+448)return;
+    const rect=stones[id],height=Math.round(w*rect[3]/rect[2]);
+    g.drawImage(atlas,...rect,x,y-height,w,height);
+   }
+   rock(1,15590,417,263);rock(0,16608,411,231);rock(2,16810,412,117);
+   rock(1,17694,435,330);rock(0,17965,436,113);
+   rock(2,19704,413,224);rock(1,19866,418,243);
+   rock(0,20445,359,135);
+   g.restore();
+  }
   if(blobs.wind&&i<13){
    const a=await get(0,'wind',blobs);
    g.save();g.translate(-left,0);
@@ -1569,9 +1633,9 @@ function painter(data){
     const high=i===7,base=high?1980:822,start=high?7392:5536;
     // Let the old bank disappear under a low, independent cutout hill.
     const cut=start+128;
-    g.clearRect(cut,0,8192,h);
-    g.fillStyle='#28221f';g.fillRect(cut,base+184,8192,h);
-    for(let j=0;j<5;j++){
+    g.clearRect(cut,0,12288,h);
+    g.fillStyle='#28221f';g.fillRect(cut,base+184,12288,h);
+    for(let j=0;j<8;j++){
      const x=start+1420*j;
      if(x+1512<left||x>left+448)continue;
      g.drawImage(a,12,794,1512,228,x,base,1512,228);
@@ -1583,6 +1647,10 @@ function painter(data){
      tree(birch,10810,2150,416,532);
      tree(birch,12020,2145,492,633);
      tree(pine,12640,2140,702,962);
+     tree(birch,13250,2150,318,455);
+     tree(pine,14400,2130,548,840);
+     tree(birch,15140,2130,490,680);
+     tree(pine,16860,2140,720,1020);
     }else{
      tree(pine,5820,982,420,546);
      tree(birch,6470,990,314,390);
@@ -1591,6 +1659,10 @@ function painter(data){
      tree(birch,8860,987,288,389);
      tree(birch,9460,990,310,415);
      tree(pine,10350,990,380,480);
+     tree(birch,11030,986,392,541);
+     tree(pine,11900,970,310,418);
+     tree(birch,12900,998,440,540);
+     tree(pine,13620,988,470,617);
     }
    }
    g.restore();
@@ -1614,6 +1686,10 @@ function painter(data){
    }
    g.restore();
   }
+  if(i===13&&left<20840&&left+448>20500){
+   const bank=await get(0,'wind',blobs);
+   g.drawImage(bank,935,800,540,204,20460-left,533,433,147);
+  }
   if(blobs.sprigs){
    const art=await get(0,'sprigs',blobs);
    for(const [id,x,y,size] of sprigsIn(i,n)){
@@ -1629,7 +1705,7 @@ function painter(data){
    for(let j=0;j<spans.length;j++){
     const [start,sy,sx,scale,dy]=spans[j],height=sy?239:298;
     const a=Math.max(0,start+(j?12:18)-left);
-    const b=Math.min(448,(spans[j+1]?.[0]??15936)+12-left);
+    const b=Math.min(448,(spans[j+1]?.[0]??15578)+12-left);
     if(b<=a)continue;
     g.save();g.beginPath();g.rect(a,0,b-a,height);g.clip();
     g.drawImage(padded,0,320,448,height,0,0,448,height);
@@ -1640,6 +1716,23 @@ function painter(data){
     g.drawImage(alpha,sy?-1500:0,-110);
     g.restore();
    }
+  }
+  // Pack exact grass and root pixels above the new ledges too. Skip
+  // the holes, leaving all the vines and their silhouettes on the trail.
+  if(blobs.briar&&!flat){
+   const start=Math.max(0,15590-left);
+   const copy=g.getImageData(0,320,448,239),p=copy.data;
+   for(let x=start;x<448;x++){
+    const u=x+left;
+    const hole=(u>16060&&u<16310)||(u>17190&&u<17504)||(u>18245&&u<19485);
+    for(let y=0;y<239;y++){
+     const j=4*(448*y+x),r=p[j],v=p[j+1],b=p[j+2];
+     const lip=y>53&&y<144&&v>30&&v-b>.63*(r-b)&&v>b*1.55;
+     const root=y>86&&y<206&&v>64&&r-b>60&&v-b>25&&v>Math.max(p[j-15],p[j+17])+25;
+     if(hole||!(lip||root))p[j+3]=0;
+    }
+   }
+   g.putImageData(copy,0,0,start,0,448-start,239);
   }
   const bytes=g.getImageData(32,0,384,h).data;
   const color=new Uint8Array(bytes.buffer),result={i,n,color};
