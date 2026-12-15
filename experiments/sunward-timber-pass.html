@@ -159,7 +159,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
 <div id="status" role="status" class="loading">Loading Stone Meadow artwork…</div>
-<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/375ef6df8d7fef6b6bb1ac3792605bcd0db0b9ab/experiments/sunward-timber-pass.html">Open previous version</a></div>
+<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/9016fd2646e3f546b4398268a84d548028bf5e8d/experiments/sunward-timber-pass.html?tree">Open previous version</a></div>
 <script>
 // Install the escape route before reading the embedded artwork.
 const startup=(()=>{
@@ -253,6 +253,14 @@ planes[8][4]=554;planes[8][5]=156;
 planes.forEach((p,i)=>p[3]=longWidths[i]);
 // Match the earlier plank spacing at .60 world units per source pixel,
 // then reduce the new tree uniformly around the same planted root.
+// Atlas rectangles are in pixels of the original 724 x 2172 pine.
+const pineArt={
+ rungs:[[608,350,112,1639],[482,1768,112,153]],
+ boughs:[[3,475,86,501],[3,983,99,530],[3,1519,109,482]],
+ // [art, direction, root x, ledge y, length] in unscaled tree coordinates.
+ limbs:[[0,-1,345,1536,596],[2,1,375,1300,650],[1,-1,343,1080,672],
+        [0,1,374,870,562],[2,-1,342,733,590],[1,1,373,542,685]]
+};
 let ladderFile;
 const ladderScale=.75,unitPerPixel=.60*ladderScale;
 const ladder={x:2446,y:353,width:724*unitPerPixel,height:2172*unitPerPixel,speed:planes[7][6]};
@@ -267,7 +275,8 @@ if(new URLSearchParams(location.search).has('tree')){
  target=pan=trunkCenter;slider.value=Math.round(1000*pan);
 }
 function nearLadder(x){
- return Math.abs(ladder.x-x*ladder.speed-500)<(lift>0?182:150);
+ // Start at the trunk. While aloft, allow a look along both boughs.
+ return Math.abs(ladder.x-x*ladder.speed-500)<(lift>0?182+Math.min(1,lift/190)*168:150);
 }
 function climbStep(amount){
  if(!nearTree)return;
@@ -778,7 +787,7 @@ async function openLandscape(){
  let stageName='image loading';
  try{
   startup.note('Opening the valley…');
-  const loadPine=fetch('sunward-hd/ladder-pine.png').then(r=>{
+  const loadPine=fetch('sunward-hd/pine-platforms.png').then(r=>{
    if(!r.ok)throw Error('Ladder pine HTTP '+r.status);
    return r.blob();
   }).then(blob=>{ladderFile=blob});
@@ -1020,7 +1029,16 @@ function painter(data){
   if(recent.has(id)){
    const hit=recent.get(id);recent.delete(id);recent.set(id,hit);return hit;
   }
-  const img=await decodePlate(blobs[j]);
+  let img=await decodePlate(blobs[j]);
+  if(j==='tree'){
+   // Isolate the trunk before drawing into any world column. The stored
+   // sprites must never be visible beside it, even at the column borders.
+   const trunk=sheet(img.width,img.height),g=trunk.getContext('2d');
+   g.drawImage(img,0,0);
+   for(const rect of [...data.art.rungs,...data.art.boughs])g.clearRect(...rect);
+   const atlas=img;
+   img={trunk,atlas,close(){releasePlate(atlas);trunk.width=1}};
+  }
   recent.set(id,img);
   if(recent.size>7){
    const oldest=recent.keys().next().value;
@@ -1059,8 +1077,16 @@ function painter(data){
   }
   if(blobs.tree){
    // Draw before filtering so color, relief, shadows and both eyes agree.
-   const tree=await get(i,'tree',blobs),r=data.tree;
-   g.drawImage(tree,r.x-n*384+32,r.y,r.w,r.h);
+   const {trunk,atlas}=await get(i,'tree',blobs),r=data.tree;
+   g.save();
+   g.translate(r.x-n*384+32,r.y);g.scale(r.w/trunk.width,r.h/trunk.height);
+   for(const [index,side,x,y,length] of data.art.limbs){
+    const [u,v,w,h]=data.art.boughs[index],scale=length/h,thickness=scale*1.36;
+    // Undo the clockwise quarter turn. Hide the joint under the trunk.
+    g.save();g.transform(0,-thickness,side*scale,0,x,y+w*thickness*.54);
+    g.drawImage(atlas,u,v,w,h,0,0,w,h);g.restore();
+   }
+   g.drawImage(trunk,0,0);g.restore();
   }
   const bytes=g.getImageData(32,0,384,h).data;
   const color=new Uint8Array(bytes.buffer),result={i,n,color};
@@ -1108,7 +1134,9 @@ function tileSource(){
  const [,h]=layout[7],sx=layout[7][0]/planes[7][3],sy=h/planes[7][4];
  const tree={x:(ladder.x-leftEdge[7]-ladder.width/2)*sx,
   y:(ladder.y-ladder.height-planes[7][5])*sy,w:ladder.width*sx,h:ladder.height*sy};
- const data={layout,landscape,tree};
+ const ends=pineArt.limbs.map(([,side,x,,length])=>tree.x+(x+side*length)*sx);
+ const firstTree=Math.min(tree.x,...ends),lastTree=Math.max(tree.x+tree.w,...ends);
+ const data={layout,landscape,tree,art:pineArt};
  let worker=null,url=null,local=painter(data),waiting=null,closed=false,online=false;
  function discard(){
   online=false;
@@ -1172,7 +1200,7 @@ function tileSource(){
    const {i,n}=job;
    const blobs=Object.fromEntries(await Promise.all(panelsFor(i,n).map(async j=>[j,await fetchPlate(i,j)])));
    if(closed)return null;
-   if(i===7&&n*384-32<tree.x+tree.w&&(n+1)*384+32>tree.x)blobs.tree=ladderFile;
+   if(i===7&&n*384-32<lastTree&&(n+1)*384+32>firstTree)blobs.tree=ladderFile;
    job={...job,blobs};
    if(!online)return drawLocal(job);
    return new Promise(resolve=>{
@@ -1345,11 +1373,11 @@ precision highp float;
 uniform mat4 model,eye,proj;
 uniform sampler2D valley,trees,aspens,pines;
 uniform vec3 viewer;
-uniform float offset,climb;
+uniform float offset,climb,trunkCenter;
 uniform vec4 geometry[15];
 uniform vec2 speed[15];
 uniform float distanceToPlane[15];
-out vec2 uv;
+out vec4 windowUV;
 out vec2 layerUV[15];
 out vec4 banksUV;
 uniform vec4 mistLayout[2];
@@ -1383,8 +1411,8 @@ float opening(int i,sampler2D foliage,vec2 center,vec2 e,float z){
  return clamp(1.-cover/6.,0.,1.);
 }
 void main(){
- uv=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
- vec2 p=(uv-.5)*vec2(1056.,506.);
+ windowUV.xy=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
+ vec2 p=(windowUV.xy-.5)*vec2(1056.,506.);
  gl_Position=proj*eye*model*vec4(p*vec2(.0016,-.0016),0.,1.);
  float near=max(0.,1.-viewer.z);
  float z=max(1.,viewer.z)-near/(1.+near*4.);
@@ -1392,6 +1420,10 @@ void main(){
  float excess=max(0.,abs(e.y)-125.);
  e.y=sign(e.y)*(min(abs(e.y),125.)+excess/(1.+excess/135.));
  for(int i=0;i<15;i++)layerUV[i]=coord(i,atPlane(i,p,e,z));
+ // Project the rung faces 24 mm ahead of the bark, separately for
+ // each eye. Keep the vertical camera travel locked to the trunk.
+ windowUV.zw=projected(distanceToPlane[7]-.024,p,e,z)-atPlane(7,p,e,z)
+             +vec2((offset-trunkCenter)*2.15,.58);
  banksUV=vec4(fogUV(projected(mistDepth.x,p,e,z),mistLayout[0]),
               fogUV(projected(mistDepth.y,p,e,z),mistLayout[1]));
  vec2 light=sun-vec2(offset,-climb)*speed[0];
@@ -1413,7 +1445,7 @@ void main(){
 }`;
 const fragment=`#version 300 es
 precision highp float;
-in vec2 uv;
+in vec4 windowUV;
 in vec2 layerUV[15];
 in vec4 banksUV;
 uniform vec2 mistAmount;
@@ -1423,6 +1455,7 @@ flat in vec3 sunlight;
 uniform vec4 geometry[15];
 out vec4 frag;
 uniform sampler2D sky,farHill,nearHill,foothillWoods,valley,trees,aspens,pines,path,wood;
+uniform vec3 boardOrigin;
 uniform sampler2D aspenRelief,pineRelief,trailRelief;
 uniform highp sampler2DArray materials,valleyStack,meadow;
 uniform bool lit;
@@ -1446,7 +1479,7 @@ vec3 surfaceNormal(vec2 slope){
 vec3 torchLight(int i,vec4 paint,vec2 slope,vec3 toEye,vec2 material){
  if(lamp.w<.5||paint.a<.002)return vec3(0.);
  float depth=distanceToPlane[i];
- vec2 framePoint=(uv-.5)*vec2(1.6896,.8096);
+ vec2 framePoint=(windowUV.xy-.5)*vec2(1.6896,.8096);
  vec3 eye=viewer*vec3(1.,-1.,1.);
  vec2 point=framePoint+(framePoint-eye.xy)*(depth/max(.35,eye.z));
  vec3 v=vec3(point,-depth)-lamp.xyz;
@@ -1533,7 +1566,8 @@ float streak(float u,float center,float width){
  return max(0.,1.-x*x);
 }
 void main(){
- vec4 rim=texture(wood,uv);
+ vec4 rim=texture(wood,windowUV.xy);
+ if(abs(windowUV.y-.5)<.17&&abs(windowUV.x-.5)<.46)rim=vec4(0.);
  vec4 scene=texture(sky,layerUV[0]);
  vec4 far=texture(farHill,layerUV[1]);
  vec4 mid=texture(nearHill,layerUV[2]);
@@ -1543,6 +1577,19 @@ void main(){
  vec4 aspen=texture(aspens,layerUV[6]);
  vec4 pine=texture(pines,layerUV[7]);
  vec4 road=texture(path,layerUV[8]);
+ vec2 offsetToFace=clamp(windowUV.zw,vec2(-2.6,-1.65),vec2(2.6,1.65));
+ vec2 plank=(layerUV[7]*geometry[7].zw+geometry[7].xy-boardOrigin.xy)/boardOrigin.z;
+ vec2 faceUV=(vec2(1952.,450.)+vec2(-plank.y,plank.x))/vec2(2112.,1012.);
+ vec2 fx=dFdx(faceUV),fy=dFdy(faceUV);
+ vec2 pineSample=layerUV[7];
+ if(all(lessThan(abs(plank-vec2(56.,896.)),vec2(64.,904.)))){
+  vec2 shift=vec2(-offsetToFace.y,offsetToFace.x)/(vec2(2112.,1012.)*boardOrigin.z);
+  vec4 face=textureGrad(wood,faceUV+shift,fx,fy);
+  float seat=textureGrad(wood,faceUV,fx,fy).a;
+  pine.rgb*=1.-seat*.55;
+  pine=over(face,pine);
+  pineSample+=offsetToFace*face.a/geometry[7].zw;
+ }
  // Above the painted layers, leave the valley visible through the branches.
  if(layerUV[4].y<0.)vale=vec4(0.);
  if(layerUV[5].y<0.)grove=vec4(0.);
@@ -1572,14 +1619,14 @@ void main(){
    aMat=textureGrad(materials,vec3(layerUV[6],0.),ax,ay).rg;
   }
   if(pine.a>.002){
-   pMap=textureGrad(pineRelief,layerUV[7],px,py);
-   pMat=textureGrad(materials,vec3(layerUV[7],1.),px,py).rg;
+   pMap=textureGrad(pineRelief,pineSample,px,py);
+   pMat=textureGrad(materials,vec3(pineSample,1.),px,py).rg;
   }
   if(road.a>.002){
    roadMap=textureGrad(trailRelief,layerUV[8],dx,dy)*2.-1.;
    rMat=textureGrad(materials,vec3(layerUV[8],2.),dx,dy).rg;
   }
-  vec2 eyeXY=viewer.xy*vec2(1.,-1.)-(uv-.5)*vec2(1.6896,.8096);
+  vec2 eyeXY=viewer.xy*vec2(1.,-1.)-(windowUV.xy-.5)*vec2(1.6896,.8096);
   vec3 toEye=normalize(vec3(eyeXY,max(.35,viewer.z)));
   if(lit){
    float visibility=sunlight.x;
@@ -1639,13 +1686,13 @@ void main(){
  scene.rgb=mix(scene.rgb,vec3(.067,.092,.139),mist*.92);
  scene=over(road,scene);
  // Project the whole bank, including the roots, at its own depth.
- vec3 vergeEye=normalize(vec3(viewer.xy*vec2(1.,-1.)-(uv-.5)*vec2(1.6896,.8096),max(.35,viewer.z)));
+ vec3 vergeEye=normalize(vec3(viewer.xy*vec2(1.,-1.)-(windowUV.xy-.5)*vec2(1.6896,.8096),max(.35,viewer.z)));
  for(int i=13;i<15;i++){
   vec2 at=layerUV[i];
   vec2 dx=dFdx(at),dy=dFdy(at);
   if(at.y>0.)scene=over(vergeLight(i,at,dx,dy,vergeEye),scene);
  }
- vec2 inside=abs((uv-.5)*vec2(1056.,506.));
+ vec2 inside=abs((windowUV.xy-.5)*vec2(1056.,506.));
  if(inside.x>501.||inside.y>226.)scene=vec4(0.);
  frag=over(rim,scene);
 }`;
@@ -1654,7 +1701,17 @@ async function frameArt(){
  const el=$('ornament').cloneNode(true);
  el.setAttribute('width','2112');el.setAttribute('height','1012');
  const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(el));
- await imageLoaded(im);return im;
+ await imageLoaded(im);
+ // Reassemble the board faces in the empty interior of the existing
+ // frame texture. No additional texture unit or array upload on Quest.
+ const atlas=await decodePlate(ladderFile),rim=sheet(2112,1012);
+ const g=rim.getContext('2d');g.drawImage(im,0,0);
+ g.setTransform(0,1,-1,0,1952,450);
+ let top=0;
+ for(const [x,y,w,h] of pineArt.rungs){
+  g.drawImage(atlas,x,y,w,h,0,top,w,h);top+=h;
+ }
+ releasePlate(atlas);return rim;
 }
 function linkProgram(gl,vertex,fragment){
  const p=gl.createProgram();
@@ -1752,6 +1809,9 @@ function program(gl,rim){
   for(const unit of dirty)gl.generateMipmap(bind(unit));
   dirty.clear();
  });
+ gl.uniform1f(loc('trunkCenter'),trunkCenter);
+ gl.uniform3f(loc('boardOrigin'),ladder.x-500-ladder.width/2+310*unitPerPixel,
+   ladder.y-225-ladder.height+315*unitPerPixel,unitPerPixel);
  gl.uniform4fv(loc('geometry[0]'),planes.flatMap(([,,,w,h,y],i)=>[leftEdge[i]-500,y-225,cacheWidth(i,w),h]));
  gl.uniform2fv(loc('speed[0]'),planes.flatMap((a,i)=>[a[6],rise[i]]));
  gl.uniform1fv(loc('distanceToPlane[0]'),planes.map(a=>a[7]));
