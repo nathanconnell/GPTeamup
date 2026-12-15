@@ -146,7 +146,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
 <div id="status" role="status" class="loading">Loading Stone Meadow artwork…</div>
-<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/b15b3ddca5a835925ccec81b7ccab850461dd346/experiments/sunward-timber-pass.html">Open previous version</a></div>
+<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/bd20687a7ca94f2006093167b03d46044037dd95/experiments/sunward-timber-pass.html">Open previous version</a></div>
 <script>
 // Install the escape route before reading the embedded artwork.
 const startup=(()=>{
@@ -601,7 +601,7 @@ function paint(){
  if(renderer){
   desktopGL.bindFramebuffer(desktopGL.FRAMEBUFFER,null);
   desktopGL.viewport(0,0,view.width,view.height);
-  renderer.draw(flatModel,flatView,pan);
+  renderer.draw(flatModel,flatView,renderer.cache.seek(pan));
   return;
  }
  if(!ctx)return;
@@ -625,16 +625,22 @@ function set(t,now=false){
  target=clamp(t);if(now)pan=target;
  slider.value=Math.round(target*1000);wake();
 }
+// Do not accumulate stick or key input behind a delayed upload.
+function drive(delta){
+ const pos=(renderer?.cache||fallbackCache)?.position??pan;
+ if(delta*(target-pos)<0)target=pos;
+ target=clamp(pos+Math.min(.085,Math.max(-.085,target+delta-pos)));
+}
 function move(t){
  raf=0;const dt=Math.min(.05,(t-last)/1000||.016);last=t;
- if(hold){target=clamp(target+hold*dt*.72);slider.value=Math.round(target*1000)}
+ if(hold){drive(hold*dt*.72);slider.value=Math.round(target*1000)}
  pan+=(target-pan)*(1-Math.exp(-dt*17));
  if(Math.abs(target-pan)<.00015)pan=target;
  paint();if(hold||target!==pan)wake();else last=0;
 }
 stage.onpointerdown=e=>{
  if(drag||e.button!==0)return;
- stage.setPointerCapture(e.pointerId);if(pointerTorch){point(e);return}drag={id:e.pointerId,x:e.clientX,p:pan};hold=0;
+ stage.setPointerCapture(e.pointerId);if(pointerTorch){point(e);return}drag={id:e.pointerId,x:e.clientX,p:(renderer?.cache||fallbackCache)?.position??pan};hold=0;
 };
 stage.onpointermove=e=>{if(pointerTorch){point(e);return}if(drag&&drag.id===e.pointerId)set(drag.p+(drag.x-e.clientX)*2.84/stage.clientWidth,true)};
 stage.onlostpointercapture=stage.onpointercancel=stage.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null};
@@ -859,6 +865,25 @@ function panelsFor(i,n){
  for(const {first,last} of spansFor(i,n))for(let j=first;j<=last;j++)indices.add(j);
  return Array.from(indices);
 }
+// Filter the incoming strip in the worker instead of asking the GPU to
+// rebuild every resident strip, both foreground banks and all material maps.
+// Widths divide evenly at each level, so filter blocks align across joins.
+function mipChain(bytes,w,h,channels,last){
+ const chain=[bytes];
+ for(let lod=1;lod<=last;lod++){
+  const nw=w>>1,nh=h>>1,out=new Uint8Array(nw*nh*channels),stride=w*channels;
+  for(let y=0;y<nh;y++){
+   const sy=(h&1)?Math.floor((y+.5)*h/nh-0.5):2*y;
+   let p=sy*stride,q=y*nw*channels;
+   for(let x=0;x<nw;x++,p+=channels*2){
+    for(let k=p;k<p+channels;k++)
+     out[q++]=(bytes[k]+bytes[k+channels]+bytes[k+stride]+bytes[k+stride+channels]+2)>>2;
+   }
+  }
+  chain.push(out);bytes=out;w=nw;h=nh;
+ }
+ return chain;
+}
 function painter(data){
  const recent=new Map();
  async function get(i,j,blobs){
@@ -868,13 +893,13 @@ function painter(data){
   }
   const img=await decodePlate(blobs[j]);
   recent.set(id,img);
-  if(recent.size>4){
+  if(recent.size>7){
    const oldest=recent.keys().next().value;
    releasePlate(recent.get(oldest));recent.delete(oldest);
   }
   return img;
  }
- async function paintColumn({i,n,flat,blobs}){
+ async function paintColumn({i,n,flat,blobs,incremental}){
   const [width,h,,nw,height]=data.layout[i];
   const padded=sheet(448,h),g=padded.getContext('2d',{willReadFrequently:true});
   for(const {dest,from,count,flip,first,last} of spansFor(i,n)){
@@ -923,6 +948,11 @@ function painter(data){
     result.normal=normal;result.material=map.material;
    }
   }
+  if(!flat&&incremental){
+   const maps=result.maps={color:mipChain(color,384,h,4,6)};
+   if(nw)maps.normal=mipChain(result.normal,nw,height,4,nw===288?5:6);
+   if(result.material)maps.material=mipChain(result.material,128,704,2,6);
+  }
   padded.width=1;return result;
  }
  paintColumn.close=()=>{recent.forEach(releasePlate);recent.clear()};
@@ -961,7 +991,7 @@ function tileSource(){
   if(closed||simpleView||typeof Worker!=='function'||typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function')return;
 
   try{
-   const defs=[deadline,imageLoaded,decodePlate,releasePlate,spansFor,soften,bakeMaterial,relief,painter].map(fn=>fn.toString()).join('\n');
+   const defs=[deadline,imageLoaded,decodePlate,releasePlate,spansFor,soften,bakeMaterial,relief,mipChain,painter].map(fn=>fn.toString()).join('\n');
    const code="'use strict';\n"+defs+`
     function sheet(w,h){return new OffscreenCanvas(w,h)}
     let render;
@@ -969,7 +999,8 @@ function tileSource(){
      if(!render){Object.assign(self,data);render=painter(data);postMessage('ready');return}
      let tile;
      try{tile=await render(data)}catch{postMessage(null);return}
-     postMessage(tile,[tile.color,tile.normal,tile.material].filter(Boolean).map(a=>a.buffer));
+     const arrays=tile.maps?Object.values(tile.maps).flat():[tile.color];
+     postMessage(tile,arrays.map(a=>a.buffer));
     };`;
    url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
    worker=new Worker(url);
@@ -1010,90 +1041,140 @@ function tileSource(){
   close(){closed=true;retry();local?.close();local=null}
  };
 }
-// Swap columns only between frames. During a long jump the previous view
-// stays live for both eyes until all six layers of the new view are ready.
-// At walking speed the spare columns are ready well before the frame edge.
+// The next column is prepared offscreen before it replaces a trailing one.
+// Camera position changes only during a frame, never in an async completion.
 function slot(i,n){const k=layout[i][2];return (n%k+k)%k}
 function columnCache(upload,finish,flat=false){
- let requested=pan,shown=pan,source=null,stopped=false,pending=false,loaded=0;
- const resident={},base={},staging=new Map();
- for(const i of moving)resident[i]=new Array(layout[i][2]);
- function center(i,x){
-  return (500-leftEdge[i]+planes[i][6]*x)*layout[i][0]/planes[i][3];
+ const source=tileSource(),rows=[],queue=new Map();
+ let shown=pan,requested=pan,direction=pan>3.5?-1:1;
+ let stopped=false,loading=true,busy=false,loaded=0,online=false,blocked=false,stamp=0;
+ const key=(i,n)=>i+':'+n;
+ let total=0,columnsPerUnit=0,meanCost=0,samples=0,cruise=2.6;
+ for(const i of moving){
+  const [pixels,,count]=layout[i],scale=pixels/planes[i][3];
+  const origin=(500-leftEdge[i])*scale,rate=planes[i][6]*scale;
+  // Retain a stereo-safe margin even before switching into room view.
+  const radius=(count*192-(i>=13?642:i===8?730:i===7?801:865)*scale)/rate;
+  const left=Math.round((origin+pan*rate)/384-count/2);
+  rows.push({i,count,origin,rate,radius,left});
+  total+=count;columnsPerUnit+=rate/384;
  }
- function start(i,x){return Math.round(center(i,x)/384-layout[i][2]/2)}
- function matches(x){return moving.every(i=>base[i]===start(i,x))}
- function fits(x,positions=base){
-  return moving.every(i=>{
-   const [pixels,,count]=layout[i];
-   const limit=count*192;
-   // Includes space for a near, off-centre eye and the oblique sun mask.
-   const reach=session?(i>=13?642:i===8?730:i===7?801:865):570;
-   const pad=reach*pixels/planes[i][3];
-   return Math.abs(center(i,x)-positions[i]*384-limit)<limit-pad;
+ const center=r=>(384*(r.left+r.count/2)-r.origin)/r.rate;
+ const next=(r,dir)=>dir>0?r.left+r.count:r.left-1;
+ async function boot(){
+  for(const r of rows){
+   for(let j=0;j<r.count;j++){
+    const tile=await source.get({i:r.i,n:r.left+j,flat});
+    if(stopped)return;
+    upload(tile);loaded++;
+    if(loaded===1||loaded%4===0||loaded===total)
+     startup.note('Drawing the landscape · '+loaded+' of '+total);
+   }
+  }
+  finish();loading=false;
+  prefetch(shown,4);
+  // First paint is independent of the worker. Once running, spend idle
+  // time on the next strips, including their lighting and filter levels.
+  setTimeout(async()=>{
+   if(stopped)return;
+   if(!flat)await source.warm();
+   if(stopped)return;
+   online=true;produce();
+  },80);
+ }
+ function produce(){
+  if(!online||busy||blocked||stopped)return;
+  const candidates=[];
+  for(const r of rows){
+   const c=center(r);
+   for(const d of [direction,-direction]){
+    const reversal=d!==direction;
+    for(let k=0;k<(reversal?1:2);k++){
+     const edge=c+d*(192+384*k)/r.rate;
+     if(edge< -1||edge>trailEnd)continue;
+     const n=next(r,d)+k*d;
+     // Order by distance left before the cached pixels run out.
+     const due=d*(c-shown)+r.radius+k*384/r.rate;
+     if(!source.threaded&&(reversal||k))continue;
+     // Stable reservations prevent constantly evicting and re-decoding
+     // a ready column as the other rows cross their own boundaries.
+     const rank=reversal?3:k===0?0:r.i>=8?1:2;
+     candidates.push({i:r.i,n,flat,key:key(r.i,n),rank,due,incremental:true});
+    }
+   }
+  }
+  candidates.sort((a,b)=>a.rank-b.rank||a.due-b.due);
+  // Bound prepared data independently of level length.
+  const wanted=candidates.slice(0,source.threaded?9:6).sort((a,b)=>a.due-b.due);
+  for(const id of queue.keys())if(!wanted.some(j=>j.key===id))queue.delete(id);
+  const job=wanted.find(j=>!queue.has(j.key));
+  if(!job)return;
+  busy=true;const began=performance.now();
+  source.get(job).then(tile=>{
+   if(stopped)return;
+   const elapsed=Math.min(320,performance.now()-began);
+   meanCost=samples?meanCost*.84+elapsed*.16:elapsed;samples++;
+   loaded++;queue.set(job.key,tile);
+   if(!session&&requested!==shown)wake();
+  }).catch(e=>{
+   if(stopped)return;
+   console.warn('Trail panel unavailable',e);
+   blocked=true;
+   setTimeout(()=>{blocked=false;produce()},900);
+  }).finally(()=>{
+   busy=false;
+   if(!stopped)produce();
   });
  }
- async function pump(initial){
-  pending=true;
-  if(!initial)prefetch(requested);
-  if(initial)source=tileSource();
-  if(stopped){source.close();return}
-  while(!stopped){
-   const starts={},jobs=[],wanted=new Set();
-   for(const i of moving){
-    const left=starts[i]=start(i,requested);
-    for(let n=left;n<left+layout[i][2];n++){
-     if(resident[i][slot(i,n)]===n)continue;
-     const key=i+':'+n;wanted.add(key);jobs.push({i,n,key,flat});
-    }
-   }
-   for(const key of staging.keys())if(!wanted.has(key))staging.delete(key);
-   let stale=false;
-   for(const job of jobs){
-    if(staging.has(job.key))continue;
-    if(initial&&loaded%4===0)startup.note('Preparing detail · '+loaded+' of '+jobs.length);
-    const tile=await source.get(job);
-    if(stopped)return;
-    loaded++;
-    if(initial){
-     if(loaded===1||loaded%4===0||loaded===jobs.length)
-      startup.note('Drawing the landscape · '+loaded+' of '+jobs.length);
-     upload(tile);resident[job.i][slot(job.i,job.n)]=job.n;
-    }else{
-     staging.set(job.key,tile);
-     if(moving.some(i=>Math.abs(starts[i]-start(i,requested))>1)){stale=true;break}
-    }
-   }
-   if(stale||(!initial&&!fits(requested,starts)))continue;
-   for(const tile of staging.values()){
-    upload(tile);resident[tile.i][slot(tile.i,tile.n)]=tile.n;
-   }
-   staging.clear();finish();Object.assign(base,starts);
-   // Do not expose a half-updated ring to the next frame.
-   shown=requested;
-   if(initial||matches(requested))break;
+ // Replace only off-screen strips. A single upload budget is shared by
+ // both eyes, and no ready layer waits for a different layer to finish.
+ function commit(){
+  let row=null,dir=0,earliest=Infinity;
+  for(const r of rows){
+   const delta=shown-center(r);
+   if(Math.abs(delta)*r.rate<192.001)continue;
+   const d=Math.sign(delta);
+   if(!queue.has(key(r.i,next(r,d))))continue;
+   const room=r.radius-Math.abs(delta);
+   if(room<earliest){row=r;dir=d;earliest=room}
   }
-  pending=false;
-  // Fetch compressed neighbors ahead of travel. Decode only on demand.
-  if(!stopped)prefetch(shown,3);
-  if(initial&&!flat)setTimeout(()=>{if(!stopped)source.warm()},700);
-  if(!initial&&statusLine.textContent.includes('Retrying'))say(roomHint||hint);
-  if(!initial&&!session)wake();
+  if(!row)return;
+  const id=key(row.i,next(row,dir));
+  upload(queue.get(id));queue.delete(id);row.left+=dir;
+  prefetch(shown,4);produce();
+ }
+ function seek(x,seconds){
+  if(loading||stopped)return shown;
+  const now=performance.now();
+  const dt=Math.max(0,Math.min(.025,seconds??(stamp?(now-stamp)*.001:.016)));stamp=now;
+  requested=x;
+  const delta=x-shown,d=Math.sign(delta);
+  if(d&&d!==direction){direction=d;produce()}
+  commit();
+  if(!d)return shown;
+  let room=Infinity;
+  for(const r of rows)room=Math.min(room,r.radius+d*(center(r)-shown));
+  // Ease down within the last few pixels if decoding misses its deadline.
+  // New data extends the permitted range but cannot teleport the camera.
+  // A sustained decoder bottleneck calls for a steady pace, not a
+  // repeated sprint into the cache boundary. Account for all six rows.
+  const capacity=1000/(Math.max(1,meanCost)*columnsPerUnit);
+  const pace=samples>=5&&queue.size<6?capacity*(.80+.08*queue.size):2.6;
+  cruise=Math.min(2.6,cruise+Math.min(3*dt,(pace-cruise)*Math.min(1,dt*12)));
+  const speed=Math.min(cruise,1.02+Math.abs(delta)*3.8);
+  const step=Math.min(speed*dt,Math.max(0,room)*Math.min(1,dt*29));
+  if(Math.abs(delta)<=step+1e-8)shown=x;
+  else shown+=d*step;
+  if(room<.025)cruise=Math.min(cruise,Math.max(.1,room*29));
+  if(!session&&shown!==requested&&step>1e-8)wake();
+  return shown;
  }
  return {
-  ready:pump(true),
-  seek(x){
-   requested=x;
-   if(!pending&&!stopped&&!matches(x))pump(false).catch(e=>{
-    console.error(e);staging.clear();say('Waiting for trail artwork. Retrying…',true);
-    setTimeout(()=>{if(!stopped){pending=false;if(!session)wake()}},1800);
-   });
-   if(fits(x))shown=x;
-   return shown;
-  },
-  get state(){return {shown,requested,pending,loaded,threaded:!!source?.threaded,
-   slots:moving.reduce((sum,i)=>sum+resident[i].length,0),staged:staging.size}},
-  stop(){stopped=true;staging.clear();source?.close()}
+  ready:boot(),seek,
+  get position(){return shown},
+  get state(){return {shown,requested,pending:loading||shown!==requested,loaded,
+   threaded:source.threaded,slots:total,staged:queue.size}},
+  stop(){stopped=true;queue.clear();source.close()}
  };
 }
 function flatCache(){
@@ -1452,7 +1533,8 @@ function program(gl,rim){
  }
  function allocate(unit,name,w,h,depth=0,rolling=false){
   textures[unit]=gl.createTexture();
-  const target=bind(unit),levels=1+Math.floor(Math.log2(Math.max(w,h)));
+  const target=bind(unit),levels=rolling?(unit===10||unit===11?6:7):1+Math.floor(Math.log2(Math.max(w,h)));
+  gl.texParameteri(target,gl.TEXTURE_MAX_LEVEL,levels-1);
   if(depth)gl.texStorage3D(target,levels,unit===13?gl.RG8:gl.RGBA8,w,h,depth);
   else gl.texStorage2D(target,levels,gl.RGBA8,w,h);
   gl.texParameteri(target,gl.TEXTURE_WRAP_S,rolling?gl.REPEAT:unit===9?gl.CLAMP_TO_EDGE:gl.MIRRORED_REPEAT);
@@ -1490,21 +1572,30 @@ function program(gl,rim){
  gl.uniform4fv(loc('mistLayout[0]'),sheetsOfMist.flatMap(b=>b.slice(0,4)));
  gl.uniform2fv(loc('mistDepth'),sheetsOfMist.map(b=>b[4]));
  allocate(14,'meadow',384*layout[13][2],layout[13][1],4,true);
- function upload({i,n,color,normal,material}){
-  const [,h,count,nw]=layout[i],s=slot(i,n);
+ // Only startup generates complete mip pyramids. During movement the worker
+ // supplies the levels for the incoming column, including both atlas slices.
+ function upload(tile){
+  const {i,n,color,normal,material,maps}=tile;
+  const [,h,count,nw,nh]=layout[i],s=slot(i,n);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  function strip(unit,w,h,base,chain,z){
+   const target=bind(unit);
+   if(!chain)dirty.add(unit);
+   for(let level=0;level<(chain?chain.length:1);level++){
+    const bytes=chain?chain[level]:base;
+    if(target===array)gl.texSubImage3D(array,level,s*w,0,z,w,h,1,unit===13?gl.RG:gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+    else gl.texSubImage2D(plane,level,s*w,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+    w>>=1;h>>=1;
+   }
+  }
   if(i>=13){
-   bind(14);dirty.add(14);
-   gl.texSubImage3D(array,0,s*384,0,i-13,384,h,1,gl.RGBA,gl.UNSIGNED_BYTE,color);
-   gl.texSubImage3D(array,0,s*384,0,i-11,384,h,1,gl.RGBA,gl.UNSIGNED_BYTE,normal);
+   strip(14,384,h,color,maps?.color,i-13);
+   strip(14,384,h,normal,maps?.normal,i-11);
   }else{
-   bind(i);dirty.add(i);
-   gl.texSubImage2D(plane,0,s*384,0,384,h,gl.RGBA,gl.UNSIGNED_BYTE,color);
+   strip(i,384,h,color,maps?.color);
    if(normal){
-    bind(i+4);dirty.add(i+4);
-    gl.texSubImage2D(plane,0,s*nw,0,nw,layout[i][4],gl.RGBA,gl.UNSIGNED_BYTE,normal);
-    bind(13);dirty.add(13);
-    const mw=1152/count;gl.texSubImage3D(array,0,s*mw,0,i-6,mw,704,1,gl.RG,gl.UNSIGNED_BYTE,material);
+    strip(i+4,nw,nh,normal,maps?.normal);
+    strip(13,1152/count,704,material,maps?.material,i-6);
    }
   }
  }
@@ -1519,7 +1610,7 @@ function program(gl,rim){
  return {
   cache,ready:cache.ready,
   draw(model,v,offset){
-   offset=cache.seek(offset);
+
    gl.useProgram(p);
    gl.uniformMatrix4fv(u.model,false,model);
    gl.uniformMatrix4fv(u.proj,false,v.projectionMatrix);
@@ -1583,13 +1674,14 @@ async function enter(){
     const val=axes?.[2]??axes?.[0]??0;
     if(Math.abs(val)>Math.abs(stick))stick=val;
    }
-   if(Math.abs(stick)>.16)target=clamp(target+Math.sign(stick)*(Math.abs(stick)-.16)*dt*.85);
+   if(Math.abs(stick)>.16)drive(Math.sign(stick)*(Math.abs(stick)-.16)*dt*.85);
    pan+=(target-pan)*(1-Math.exp(-dt*16));
    gl.bindFramebuffer(gl.FRAMEBUFFER,baseLayer.framebuffer);
    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+   const shown=renderer?.cache.seek(pan,dt);
    for(const v of pose.views){
     const r=baseLayer.getViewport(v);gl.viewport(r.x,r.y,r.width,r.height);
-    if(renderer){renderer.draw(origin,v,pan);panel.draw(origin,v)}
+    if(renderer){renderer.draw(origin,v,shown);panel.draw(origin,v)}
    }
   }
   xr.requestAnimationFrame(draw);
