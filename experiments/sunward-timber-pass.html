@@ -133,7 +133,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <nav aria-label="Window controls">
 <div class="cluster">
 <button type="button" id="left" title="Pan left" aria-label="Pan left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-<div id="rail"><input type="range" id="pan" min="-1000" max="11600" value="11600" aria-label="Pan the landscape"></div>
+<div id="rail"><input type="range" id="pan" min="-1000" max="15200" value="15200" aria-label="Pan the landscape"></div>
 <button type="button" id="right" title="Pan right" aria-label="Pan right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 <div class="climb-buttons" role="group" aria-label="Ladder tree">
@@ -1238,11 +1238,11 @@ function trailDepth(pixels,mid,wide,w,h,x0,normal){
   return [h,h];
  }
  const stones=[frontRow];
- const newRim=[9824,439,10040,472,10260,502,10500,525,10700,526,10940,500,11190,456,11335,440,11480,457,11615,454,11800,438,12020,408,12200,394,12380,395,12540,412,12720,440,12860,461];
+ const newRim=[9824,439,10040,472,10260,502,10500,525,10700,526,10940,500,11190,456,11335,440,11480,457,11615,454,11800,438,12020,408,12200,394,12380,395,12540,412,12720,440,12860,449,13120,476,13500,510,13810,521,14150,505,14500,466,14740,444,14970,451,15240,406,15430,401,15710,420,15960,460];
  const depth=new Float32Array(w*h);
  for(let x=0;x<w;x++){
   const u=x0+x;
-  if(u<0||u>=12860)continue;
+  if(u<0||u>=15960)continue;
   const t=u/60,i=Math.floor(t),y0=u>=9824?profile(newRim,u):lip[i]+(lip[i+1]-lip[i])*(t-i);
   const step=u-3693;
   const stairs=step>=0&&step<=665;
@@ -1394,22 +1394,26 @@ function spansFor(i,n){
 // Each placement references a separate transparent cutout. The tree and fern
 // art is shared across columns and uses the same shading as its host plane.
 const sprigs={
- 6:[[4,1418,453,67],[6,3410,488,54],[5,3660,472,60]],
- 7:[[5,1491,1026,53],[1,4125,1067,260],[0,4232,1075,181],[4,4363,1068,54]],
- 8:[[6,4060,184,49],[4,4088,182,23],
-    [5,4921,195,28],[6,4919,224,19],[3,5228,232,27],[6,5555,195,19],
-    [4,5674,194,32],[3,5667,224,20],[5,6188,171,24]],
+ 6:[[4,1418,453,67],[6,3410,488,54],[5,3660,472,60],[2,4200,490,264],[1,4597,492,295],[2,4780,490,231],[0,5010,493,319]],
+ 7:[[5,1491,1026,53],[1,4125,1067,260],[0,4232,1075,181],[4,4363,1068,54],
+    [0,4838,1060,319],[1,5160,1070,205],[4,5190,1070,60],[2,5655,1076,306],[1,5750,1076,211],[5,5862,1070,53],[0,6170,1072,356]],
+ 8:[[6,4060,190,49],[4,4088,188,23],
+    [5,4921,189,28],[6,4919,224,19],[3,5228,232,27],[6,5555,195,19],
+    [4,5674,187,32],[3,5667,224,20],[5,6188,151,24],
+    [4,6423,182,34],[6,6419,218,21],[6,6650,202,30],[3,6864,224,21],[5,7165,195,35],[3,7375,200,30],[4,7368,229,20],[4,7640,168,23],[6,7810,165,34]],
  13:[[0,2056,283,215],[2,2165,293,203],[1,2112,290,226],
      [6,2040,286,36],[3,2147,294,31],[4,2200,295,24],
-     [3,5310,291,41],[5,5660,305,52],[1,6015,310,194],[4,5984,309,41],[6,6060,311,53],[3,6445,298,32]],
- 14:[[6,5870,310,57],[5,6250,288,40],[3,6620,305,64],[4,6870,309,41]]
+     [3,5310,291,41],[5,5660,305,52],[1,6015,310,194],[4,5984,309,41],[6,6060,311,53],[3,6445,298,32],
+     [4,6750,305,36],[2,7060,311,177],[6,7035,313,49],[5,7112,317,38],[3,7490,301,51],[1,7930,311,214],[4,7980,314,49],[6,8240,303,50]],
+ 14:[[6,5870,310,57],[5,6250,288,40],[3,6620,305,64],[4,6870,309,41],
+     [5,7360,311,62],[6,7640,317,37],[4,8010,306,46],[3,8410,310,48],[5,8990,320,53]]
 };
 const cuts=[[228,5,266,783],[618,5,310,783],[1016,5,317,783],
  [8,795,346,218],[385,795,359,218],[771,795,349,218],[1150,795,377,218]];
-function sprigsIn(i,n){
+function sprigsIn(i,n,pad=0){
  const l=n*384-32;
  return (sprigs[i]||[]).filter(([id,x,y,h])=>{
-  const half=h*cuts[id][2]/cuts[id][3]/2;
+  const half=pad||h*cuts[id][2]/cuts[id][3]/2;
   return (x+half)*2>l&&(x-half)*2<l+448;
  });
 }
@@ -1422,6 +1426,7 @@ function panelsFor(i,n){
  if(needsBase(i,n))for(const {first,last} of spansFor(i,n))for(let j=first;j<=last;j++)indices.add(j);
  if((i===5&&n*384+416>4660&&n*384-32<4950)||(i===6&&n*384+416>5536)||(i===7&&n*384+416>7392))indices.add('wind');
  if(sprigsIn(i,n).length)indices.add('sprigs');
+ if(i>=13&&sprigsIn(i,n,134).length)indices.add('wind');
  if(i===8&&n*384+416>9824){indices.add('crest');indices.add('fringe')}
  return Array.from(indices);
 }
@@ -1512,24 +1517,36 @@ function painter(data){
    g.drawImage(temp,0,h-drawH,count,drawH);g.restore();temp.width=1;
   }
   const left=n*384-32;
+  // Trail start, source strip, width scale, vertical scale and change in
+  // elevation. Apply the same transform to the alpha and colour samples.
+  const spans=[[9824,0,1,1,0],[11324,520,1,1,0],
+               [12824,0,19/15,.82,14],[14724,520,.8,.93,7]];
   if(blobs.crest){
    const art=await get(8,'crest',blobs);
    // Two independent alpha cutouts. Clip along broken rock facets below
    // the grass instead of crossfading adjacent panels.
    g.save();g.translate(-left,0);
-   for(const [start,sy,height] of [[9824,0,490],[11324,520,504]]){
-    if(left+448<start||left>start+1536)continue;
+   for(const [start,sy,sx,scale,dy] of spans){
+    const height=sy?504:490;
+    if(left+448<start||left>start+1536*sx)continue;
     g.save();g.beginPath();
     g.moveTo(start+14,0);
     for(const [x,v] of [[14,380],[11,410],[20,434],[7,450],[3,486],[26,524],[16,537],[30,558],[12,592],[18,641],[6,680],[24,745],[10,810],[21,940],[13,1108]])g.lineTo(start+x,v);
-    g.lineTo(start+1536,1108);g.lineTo(start+1536,0);g.closePath();g.clip();
-    g.clearRect(start,0,1536,1108);
+    g.lineTo(start+1536*sx,1108);g.lineTo(start+1536*sx,0);g.closePath();g.clip();
+    g.clearRect(start,0,1536*sx,1108);
     // Fit just the walking surface between its two ink contours.
     // Keep the rock wall at native resolution below the lip.
     const first=sy===0;
-    g.translate(start,first?311:239);
+    g.translate(start,430+dy);
+    if(start===12824)g.transform(1,15/1900,0,1,0,-12);
+    g.scale(sx,scale);g.translate(0,(first?311:239)-430);
     const lip=first?153:190,cut=first?110:182;
-    g.drawImage(art,0,sy,1536,lip,0,0,1536,cut);
+    if(start===12824){
+     // Widen the walking surface where it meets the previous hill.
+     // Keep the near lip fixed so its copied pixels remain registered.
+     g.drawImage(art,0,sy,1536,116,0,-88,1536,171);
+     g.drawImage(art,0,sy+116,1536,37,0,83,1536,27);
+    }else g.drawImage(art,0,sy,1536,lip,0,0,1536,cut);
     const wall=height-lip;
     g.drawImage(art,0,sy+lip,1536,wall,0,cut,1536,wall);
     g.translate(0,2*(cut+wall));g.scale(1,-1);
@@ -1538,7 +1555,7 @@ function painter(data){
    }
    g.restore();
   }
-  if(blobs.wind){
+  if(blobs.wind&&i<13){
    const a=await get(0,'wind',blobs);
    g.save();g.translate(-left,0);
    const birch=[780,1,728,786],pine=[25,1,744,786];
@@ -1552,9 +1569,9 @@ function painter(data){
     const high=i===7,base=high?1980:822,start=high?7392:5536;
     // Let the old bank disappear under a low, independent cutout hill.
     const cut=start+128;
-    g.clearRect(cut,0,4096,h);
-    g.fillStyle='#28221f';g.fillRect(cut,base+184,4096,h);
-    for(let j=0;j<3;j++){
+    g.clearRect(cut,0,8192,h);
+    g.fillStyle='#28221f';g.fillRect(cut,base+184,8192,h);
+    for(let j=0;j<5;j++){
      const x=start+1420*j;
      if(x+1512<left||x>left+448)continue;
      g.drawImage(a,12,794,1512,228,x,base,1512,228);
@@ -1563,11 +1580,36 @@ function painter(data){
      tree(birch,7740,2130,378,540);
      tree(pine,9010,2166,712,940);
      tree(birch,9950,2160,352,430);
+     tree(birch,10810,2150,416,532);
+     tree(birch,12020,2145,492,633);
+     tree(pine,12640,2140,702,962);
     }else{
      tree(pine,5820,982,420,546);
      tree(birch,6470,990,314,390);
      tree(pine,7320,970,348,424);
      tree(birch,8100,998,450,603);
+     tree(birch,8860,987,288,389);
+     tree(birch,9460,990,310,415);
+     tree(pine,10350,990,380,480);
+    }
+   }
+   g.restore();
+  }
+  // Give each foreground group a solid foot on its own parallax plane.
+  // Sink both ends of the grassy bank below the frame without alpha fades.
+  if(blobs.wind&&i>=13){
+   const turf=await get(0,'wind',blobs);
+   g.save();g.globalCompositeOperation='destination-over';
+   for(const [id,x,y,size] of sprigsIn(i,n,134)){
+    const radius=id<3?265:Math.min(244,138+size*1.65);
+    const center=2*x-left,source=1120+(x%137);
+    for(let col=Math.max(0,Math.ceil(center-radius));col<=Math.min(447,center+radius);col++){
+     const d=(col-center)/radius;
+     const top=Math.round(2*y-80+275*d*d);
+     if(top>=h)continue;
+     const u=Math.round(source+255*d);
+     g.drawImage(turf,u,795,1,208,col,top,1,147);
+     g.fillStyle='#211d1b';g.fillRect(col,top+141,1,120);
     }
    }
    g.restore();
@@ -1584,15 +1626,20 @@ function painter(data){
    // joins and slopes. Only the alpha comes from the lossless mask.
    // The two unused regions end at different heights above the trail.
    const alpha=await get(8,'fringe',blobs);
-   const a=Math.max(0,9842-left),b=Math.min(448,Math.max(0,11336-left));
-   g.save();g.beginPath();
-   if(b>a)g.rect(a,0,b-a,298);
-   if(b<448)g.rect(b,0,448-b,239);
-   g.clip();
-   g.drawImage(padded,0,320,448,298,0,0,448,298);
-   g.globalCompositeOperation='destination-in';
-   g.drawImage(alpha,9824-left,0);
-   g.restore();
+   for(let j=0;j<spans.length;j++){
+    const [start,sy,sx,scale,dy]=spans[j],height=sy?239:298;
+    const a=Math.max(0,start+(j?12:18)-left);
+    const b=Math.min(448,(spans[j+1]?.[0]??15936)+12-left);
+    if(b<=a)continue;
+    g.save();g.beginPath();g.rect(a,0,b-a,height);g.clip();
+    g.drawImage(padded,0,320,448,height,0,0,448,height);
+    g.globalCompositeOperation='destination-in';
+    g.imageSmoothingEnabled=false;g.translate(start-left,110+dy);
+    if(start===12824)g.transform(1,15/1900,0,1,0,-12);
+    g.scale(sx,scale);
+    g.drawImage(alpha,sy?-1500:0,-110);
+    g.restore();
+   }
   }
   const bytes=g.getImageData(32,0,384,h).data;
   const color=new Uint8Array(bytes.buffer),result={i,n,color};
@@ -2118,7 +2165,7 @@ void main(){
  vec4 road=textureGrad(path,roadUV,roadX,roadY);
  vec2 trailPx=roadUV*geometry[8].zw*2.;
  bool trimmed=trailPx.x>=9842.;
- float gapY=trailPx.x<11336.?298.:239.;
+ float gapY=(trailPx.x<11336.||(trailPx.x>=12836.&&trailPx.x<14736.))?298.:239.;
  if(trimmed&&trailPx.y<gapY)road=vec4(0.);
  // Reproject just the painted lip and cliff face. Filtering uses the
  // original derivatives so the moving masks cannot change mip levels.
