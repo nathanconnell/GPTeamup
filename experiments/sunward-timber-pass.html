@@ -146,7 +146,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
 <div id="status" role="status" class="loading">Loading Stone Meadow artwork…</div>
-<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/bd20687a7ca94f2006093167b03d46044037dd95/experiments/sunward-timber-pass.html">Open previous version</a></div>
+<div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/52b3f1062348df30c12df5c24623f3e751b2c95a/experiments/sunward-timber-pass.html">Open previous version</a></div>
 <script>
 // Install the escape route before reading the embedded artwork.
 const startup=(()=>{
@@ -804,8 +804,12 @@ const moving=Object.keys(layout).map(Number);
 function cacheWidth(i,w){return layout[i]?w*384*layout[i][2]/layout[i][0]:w}
 let fallbackCache;
 const sources=new Map();
+// The original pine sheets stay available. The alternate pair uses the
+// same ladder tree, scaled around the root at (2446,353) before tiling.
+const ladderScale=.75;
 function fetchPlate(i,j){
- const id=i+'-'+j;
+ const variant=ladderScale===.75&&i===7&&(j===2||j===3)?'-ladder75':'';
+ const id=i+'-'+j+variant;
  if(!sources.has(id)){
   const get=async()=>{
    for(let attempt=0;attempt<2;attempt++){
