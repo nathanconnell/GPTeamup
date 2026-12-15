@@ -269,9 +269,9 @@ const pineArt={
  // Source, side, trunk joint, reach, initial rise, bend radius, slope and tip curl.
  // Distances are in source pixels so scale changes preserve the joins.
  limbs:[
-  [0,-1,310,1570,635,120,116,-102,57],
-  [1,-1,306,1128,702, 86, 83,  78,-36],
-  [2,-1,310, 762,478,100,105, -48,28],
+  [0,-1,310,1326,635, 73,110, -48,34],
+  null, // Vacant atlas slot keeps the other five UV rectangles unchanged
+  [2,-1,310, 899,478,100,105, -48,28],
   [1, 1,405,1660,519, 92, 96,  40,-21],
   [2, 1,395, 953,701,119,140,-135,53],
   [0, 1,390, 583,560, 82, 72,  17,30]
@@ -283,7 +283,9 @@ const pineArt={
 function bendLimbs(atlas,art){
  const {cellW,cellH,span,depth,rootX,rootY}=art;
  const sx=cellW/span,sy=cellH/depth;
- return art.limbs.map(([index,side,x,y,length,lift,radius,grade,curl])=>{
+ return art.limbs.map(spec=>{
+  if(!spec)return null;
+  const [index,side,x,y,length,lift,radius,grade,curl]=spec;
   const [u,v,w,h]=art.boughs[index];
   const reach=Math.round(length*sx),height=Math.ceil(w*length/h*1.38*sy);
   const strip=sheet(reach,height),src=strip.getContext('2d');
@@ -318,6 +320,7 @@ async function pinePieces(){
 function drawLimbs(g,limbs){
  const {rootX,rootY,span,depth}=pineArt;
  limbs.forEach((limb,j)=>{
+  if(!limb)return;
   const [,side,x,y]=pineArt.limbs[j];
   g.save();g.translate(x,y);g.scale(side,1);
   g.drawImage(limb,-rootX,-rootY,span,depth);g.restore();
@@ -1206,27 +1209,48 @@ function trailDepth(pixels,mid,wide,w,h,x0,normal){
   }
  };
  const verge=[0,326,56,308,90,289,165,295,225,292,268,269,310,256,361,218,405,200,460,171,512,147,555,146,598,114,635,102,665,104];
- const slab=[323,251,361,232,411,209,451,198,472,200,479,206];
- const foot=[323,251,377,244,424,235,463,221,479,206];
- const pile=[144,186,161,166,182,155,207,151,222,129,252,96,294,100,337,64,385,44,430,55,461,101,495,98,529,121,538,157,565,171,590,203];
- const base=[144,186,165,205,222,204,236,212,311,210,311.5,203,367,187,368,202,415,211,455,206,473,193,481,206,590,203];
+ // Fitted contours from the review drawing. Triples are absolute trail
+ // x, upper y, lower y. All green pieces share one depth across tile seams.
+ const vergeBands=[
+  [3350,546,573,3400,531,582,3470,517,574,3510,504,568,3560,488,552,3600,481,550,3650,469,529,3710,457,513,3762,449,492],
+  [5510,320,348,5570,330,360,5630,339,383,5690,353,398,5720,359,407,5770,359,398,5820,352,393,5861,351,406,5889,361,436],
+  [5889,449,478,5910,418,484,5936,402,485,5965,403,487,5985,426,486,5998,452,482],
+  [5998,467,480,6023,446,488,6052,423,493,6075,421,491,6101,439,489,6112,460,481],
+  [6113,387,415,6166,396,429,6173,404,448,6220,395,459,6290,394,440,6370,400,425,6460,406,434,6530,397,438,6610,386,412,6690,385,415,6780,369,414,6830,375,432,6910,388,430,7010,409,436,7080,408,443,
+   7160,408,448,7260,406,459,7330,397,433,7390,399,433,7450,405,450,7530,406,467,7600,405,460,7710,406,451,7810,401,444,7910,407,448,8020,400,454,8110,393,459,8200,384,443,8280,387,428,
+   8330,399,430,8420,407,421,8480,408,425,8550,396,437,8640,405,443,8690,404,436,8770,400,435,8840,400,444,8930,407,471,8980,409,473,9060,417,459,9140,416,467,9220,407,460,9290,409,455,9380,403,445,9460,399,443,9540,406,446,9610,405,459,9664,413,451]
+ ];
+ // Front stones and the slab under the stairs sit ahead of the green band.
+ const accents=[
+  [3950,416,417,3980,393,423,4020,384,412,4055,370,402,4106,346,385,4144,334,368,4167,338,356,4172,343,344],
+  [8410,399,407,8425,384,413,8445,378,413,8464,379,414,8482,390,414,8494,410,414],
+  [8550,404,406,8557,380,410,8571,364,412,8593,351,413,8612,349,414,8634,359,411,8650,374,407,8658,391,396]
+ ];
+ const frontRow=[8328,391,393,8343,371,407,8363,358,407,8390,357,407,8425,371,410,8440,379,408,8450,377,414,8457,365,414,8478,344,413,8500,336,405,8522,332,402,8542,334,395,8560,341,403,8573,349,400,8596,320,405,8620,307,408,8640,303,403,8662,303,402,8682,307,401,8698,319,407,8711,339,407,8719,358,407,8734,365,407,8751,379,408,8772,406,407];
+ function bounds(bands,u){
+  for(const a of bands){
+   if(u<a[0]||u>a[a.length-3])continue;
+   for(let i=3;i<a.length;i+=3)if(u<=a[i]){
+    const f=(u-a[i-3])/(a[i]-a[i-3]);
+    return [a[i-2]+f*(a[i+1]-a[i-2]),a[i-1]+f*(a[i+2]-a[i-1])];
+   }
+  }
+  return [h,h];
+ }
+ const stones=[frontRow];
  const depth=new Float32Array(w*h);
  for(let x=0;x<w;x++){
   const u=x0+x;
   if(u<0||u>=10060)continue;
   const t=u/60,i=Math.floor(t),y0=lip[i]+(lip[i+1]-lip[i])*(t-i);
-  const step=u-3693,end=u-8183;
+  const step=u-3693;
   const stairs=step>=0&&step<=665;
   const edge=stairs?y0+(136+profile(verge,step)-y0)*sat(Math.min(step,665-step)/42):y0;
   const ledge=sat((Math.abs(u-4980)-138)/34);
   const turf=ledge*sat((Math.abs(u-6030)-100)/25);
-  let top=h,bottom=0;
-  if(step>=323&&step<=479){
-   top=136+profile(slab,step);bottom=136+profile(foot,step);
-  }else if(end>=144&&end<=590){
-   top=205+profile(pile,end);bottom=205+profile(base,end);
-  }
-  for(let y=Math.floor(Math.min(edge-38,top));y<Math.min(h,780);y++){
+  const [rim,hem]=bounds(vergeBands,u),[top,base]=bounds(stones,u),[tip,foot]=bounds(accents,u);
+  const pile=u>=8320&&u<=8775;
+  for(let y=Math.floor(Math.min(edge-38,rim-4,top,tip));y<Math.min(h,780);y++){
    const d=y-edge,k=y*w+x,j=4*k;
    if(pixels[j+3]<250||wide[k]<16)continue;
    const r=pixels[j],g=pixels[j+1],b=pixels[j+2];
@@ -1237,9 +1261,18 @@ function trailDepth(pixels,mid,wide,w,h,x0,normal){
    const face=sat((d-9)/30)*sat((776-y)/74)*sat((d+40)/75);
    const root=sat((g-b-12)/39)*sat((r-wide[k]-42)/78)*sat((d-8)/22)*sat((200-d)/100);
    const rock=sat((wide[k]-47)/91)*sat((mid[k]-29)/45)*sat((r-b-8)/38);
-   const stone=y>top&&y<bottom?sat(Math.min(y-top,bottom-y)/5)*(.71+.26*sat((wide[k]-95)/90)):0;
-   const height=Math.max(stone,grass*(1.03+.07*sat((g-69)/102)),root*.56,rock*face);
-   depth[k]=height*sat((mid[k]-8)/16);
+   // Leave the blue rear row on the path plane, including its skyline.
+   // Keep root and rock texture relief below the raised fringe.
+   if(y>=tip&&y<=foot)depth[k]=1.10;
+   else if(y>=top&&y<=base)depth[k]=.94;
+   else if(rim<h&&y<=hem){
+    const blades=u<5889||u>6167;
+    const tuft=blades&&g>b+22&&g>.71*r&&r>87;
+    if(y>=rim-(tuft?4:0)&&(!pile||y>=rim))depth[k]=.94;
+   }else{
+    const height=rim<h?Math.max(root*.56,rock*face*.82):Math.max(grass*(1.03+.07*sat((g-69)/102)),root*.56,rock*face);
+    depth[k]=height*sat((mid[k]-8)/16);
+   }
   }
  }
  const smooth=soften(depth,w,h,2);
@@ -1967,18 +2000,11 @@ void main(){
  if(all(lessThan(abs(tree-vec2(362.,1086.)),vec2(362.,1086.))))
   trunk=textureGrad(pines,barkUV(tree),tx,ty);
  vec2 roadUV=layerUV[8],roadX=dFdx(roadUV),roadY=dFdy(roadUV);
- // Carry the pile's transparent outline with its upper stones. Blend
- // into the painted depth below, without applying the offset twice.
- vec2 trailPixel=2.*roadUV*geometry[8].zw;
  vec2 shift=clamp(trailShift,vec2(-3.8,-2.6),vec2(3.8,2.6))/geometry[8].zw;
- float crest=.76*(1.-smoothstep(332.,372.,trailPixel.y))
-                *(1.-smoothstep(168.,203.,abs(trailPixel.x-8554.)));
- roadUV+=shift*crest;
  vec4 road=textureGrad(path,roadUV,roadX,roadY);
  // Reproject just the painted lip and cliff face. Filtering uses the
  // original derivatives so the moving masks cannot change mip levels.
  if(road.a>.99&&roadUV.y>.15&&roadUV.y<.72){
-  shift*=1.-crest/.76;
   float h0=max(0.,1.-2.*textureGrad(trailRelief,roadUV,roadX,roadY).a)*(127./115.);
   float h1=max(0.,1.-2.*textureGrad(trailRelief,roadUV+shift*max(.46,h0),roadX,roadY).a)*(127./115.);
   float height=mix(h0,h1,.67);
@@ -2157,6 +2183,7 @@ async function frameArt(){
  // Two rows of three, above and below the rung strip in the same sampler.
  g.resetTransform();
  bendLimbs(atlas,pineArt).forEach((limb,j)=>{
+  if(!limb)return;
   g.drawImage(limb,128+624*(j%3),j<3?110:582);limb.width=1;
  });
  releasePlate(atlas);return rim;
@@ -2247,7 +2274,7 @@ function program(gl,rim,pieces){
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
  bind(11);gl.texSubImage2D(plane,0,0,0,maps.w,maps.h,gl.RGBA,gl.UNSIGNED_BYTE,maps.normal);
  bind(13);gl.texSubImage3D(array,0,0,0,1,1152,264,1,gl.RG,gl.UNSIGNED_BYTE,maps.material);
- pieces.trunk.width=1;for(const limb of pieces.limbs)limb.width=1;
+ pieces.trunk.width=1;for(const limb of pieces.limbs)if(limb)limb.width=1;
  // Only startup generates complete mip pyramids. During movement the worker
  // supplies the levels for the incoming column, including both atlas slices.
  function upload(tile){
@@ -2282,9 +2309,11 @@ function program(gl,rim,pieces){
  });
  gl.uniform1f(loc('trunkCenter'),trunkCenter);
  gl.uniform2f(loc('climber'),barkDepth,treeSpeed);
- gl.uniform4fv(loc('boughRect[0]'),pineArt.limbs.flatMap(([,side,x,y])=>[
+ gl.uniform4fv(loc('boughRect[0]'),pineArt.limbs.flatMap(spec=>{
+  if(!spec)return [0,0,0,0];
+  const [,side,x,y]=spec;return [
   x-side*pineArt.rootX-310,y-pineArt.rootY-315,side/pineArt.span,1/pineArt.depth
- ]));
+ ]}));
  gl.uniform3f(loc('boardOrigin'),0,ladder.y-225,unitPerPixel);
  gl.uniform4fv(loc('geometry[0]'),planes.flatMap(([,,,w,h,y],i)=>[leftEdge[i]-500,y-225,cacheWidth(i,w),h]));
  gl.uniform2fv(loc('speed[0]'),planes.flatMap((a,i)=>[a[6],rise[i]]));
