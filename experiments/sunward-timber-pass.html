@@ -1331,6 +1331,44 @@ function trailDepth(pixels,mid,wide,w,h,x0,normal){
   if(amount>.01&&normal[j]===128&&pixels[j]===255)normal[j]=128-Math.round(115*amount);
  }
 }
+// Match the inked silhouettes at the crossing. Draw only the visible
+// tile's mask, in half-resolution trail coordinates relative to the bank.
+function crossingDepth(pixels,w,h,x0,normal){
+ const x=x0-21486;
+ if(x+w<0||x>=4000||(x>312&&x+w<1440))return;
+ const c=sheet(w,480),g=c.getContext('2d',{willReadFrequently:true});
+ g.translate(-x-24,-80);g.scale(2,2);
+ g.fillStyle='#414141';
+ if(x<312)g.fill(new Path2D('M12 211Q76 222 105 207L136 194L144 203L131 224L112 228L100 245L102 227L78 232L61 230L42 240L45 229L17 232Z'));
+ if(x+w>1440){
+  g.fill(new Path2D(`
+   M742 153 Q814 165 900 126 Q962 111 1011 93 L1011 106 Q960 123 901 137 Q863 155 831 157 L849 170 L837 176 L847 191 L838 221 L823 209 L820 244 L809 252 L797 277 L792 260 L779 269 L778 249 L762 255 L766 233 L750 220 L764 201 L747 189 L763 174 L746 178 Z`));
+  g.translate(1010,0);
+  g.fill(new Path2D(`
+   M-1 93 C87 74 169 126 283 125 C407 124 463 83 526 68 C596 51 671 115 740 122 Q879 129 998 124 L998 140 L984 134 L1000 166 L979 148 L963 168 L955 142 L930 160 L938 141 L867 140 L837 149 L813 139 L800 150 L785 148 L768 180 L751 168 L745 187 L722 161 L710 172 L706 151 L681 150 L697 125 Q653 105 625 96 L602 116 L611 91 C576 76 549 61 484 99 L443 114 L464 132 L414 119 L440 145 L397 129 L419 155 L381 130 L354 136 L338 162 L319 147 L287 171 L264 163 L250 182 L260 150 L233 158 L244 139 L192 148 L208 130 L117 112 L106 153 L92 165 L75 184 L60 169 L54 145 L47 154 L48 106 L33 120 L22 150 L20 129 L34 103 L-1 106 Z
+   M130 188 Q132 164 176 155 L200 147 L248 177 Q249 193 208 188 L188 183 L147 184 L132 195 Z
+   M277 151 L298 148 L321 154 L350 177 L345 204 L334 213 L316 232 L301 217 L290 227 L286 204 L271 204 L280 183 L251 197 L258 173 Z
+   M183 235 Q191 218 206 227 Q224 210 241 224 Q237 244 207 242 Q187 249 183 235Z`));
+  g.translate(-1010,0);
+  g.fillStyle='#010101';
+  g.fill(new Path2D(`
+   M766 182 Q779 160 793 181 L783 198 L775 190 L770 196 Z
+   M788 166 Q796 157 804 168 Q815 155 822 171 L806 181 L796 176 Z
+   M789 192 Q797 183 803 191 Q816 178 820 198 L805 219 L795 208 Z`));
+  g.translate(1010,0);
+  g.fill(new Path2D(`
+   M52 103 Q57 91 67 102 Q83 91 94 106 L78 127 L67 115 L59 119 Z
+   M50 133 Q47 112 65 118 L76 128 L87 116 Q107 110 105 135 L94 158 L74 134 L61 145 Z
+   M285 147 Q292 134 305 147 L316 141 Q343 140 335 161 L321 179 L308 161 L294 167 Z
+   M365 135 Q391 130 395 176 L384 160 L372 154 Z
+   M391 134 Q424 135 421 187 L410 169 L402 156 Z`));
+ }
+ const mask=g.getImageData(0,0,w,480).data;
+ for(let j=3,k=80*w*4+3;j<mask.length;j+=4,k+=4){
+  if(mask[j]&&pixels[k]===255)normal[k]=Math.round(128-(128-mask[j-3])*mask[j]/255);
+ }
+ c.width=1;
+}
 function relief(i,c,border,matW,matH,x0=0){
  const w=c.width,h=c.height,g=c.getContext('2d',{willReadFrequently:true});
  const pixels=g.getImageData(0,0,w,h).data,normal=new Uint8Array(w*h*4);
@@ -1369,6 +1407,7 @@ function relief(i,c,border,matW,matH,x0=0){
  if(i===8){
   if(x0<21500)trailDepth(pixels,mid,wide,w,h,x0,normal);
   else for(let j=3;j<normal.length;j+=4)normal[j]=Math.max(128,normal[j]);
+  if(x0+w>21486)crossingDepth(pixels,w,h,x0,normal);
  }
  c.width=c.height=1;
  return {w,h,normal,material:i>=13?null:bakeMaterial(i,w,h,pixels,value,mid,wide,border,matW,matH)};
@@ -1730,10 +1769,28 @@ function painter(data){
    if(blobs.rail){
     const wood=await get(8,'rail',blobs);
     g.drawImage(wood,0,0,1250,480,240,100,1250,480);
-    // Store the second handrail under the gap in the existing texture.
-    // No extra sampler, render pass or persistent GPU allocation.
-    if(flat)g.drawImage(wood,0,480,1250,480,240,146,1250,480);
-    else g.drawImage(wood,0,480,1250,480,380,608,860,480);
+    // Pack a complete near railing into the clear space below the deck.
+    // The posts, lashings and handrail share one stereo displacement.
+    g.save();
+    if(flat)g.translate(240,146);
+    else {g.translate(380,608);g.scale(860/1370,1);g.translate(60,0)}
+    g.drawImage(wood,0,480,1250,480,0,0,1250,480);
+    // Continue the two short rope tails to the outside anchors.
+    function tail(x,y,dx,dy){
+     g.save();g.translate(dx,dy);g.transform(1,(y-dy)/(x-dx),0,1,0,0);
+     g.drawImage(wood,101,667,22,15,Math.min(x-dx,0),-7,Math.abs(x-dx),15);
+     g.restore();
+    }
+    tail(85,186,25,165);tail(1169,111,1227,87);
+    function post(dx,dy,outline){
+     g.save();g.translate(dx,dy);g.scale(1,.9);
+     g.clip(new Path2D(outline));
+     g.drawImage(wood,0,0,1250,480,0,0,1250,480);
+     g.restore();
+    }
+    post(-42,3,'M4 109H72L73 160L87 166L90 190L77 210L72 254L82 260L75 298L62 304L59 355L43 364H5Z');
+    post(42,-5,'M1177 42H1246V293H1190L1186 232L1175 219L1174 184L1179 179L1178 138L1164 112L1166 95L1179 88Z');
+    g.restore();
    }
    g.restore();
   }
@@ -1875,6 +1932,14 @@ function painter(data){
    }
    g.putImageData(copy,0,0,start,0,Math.min(448,21486-left)-start,239);
   }
+  // The bank artwork has near-opaque interiors (249–252). Normalize
+  // those before both depth and color sampling, preserving cutout edges.
+  if(i===8&&left+448>21486){
+   const x=Math.max(0,21486-left);
+   const part=g.getImageData(x,0,448-x,h),rgba=part.data;
+   for(let j=3;j<rgba.length;j+=4)if(rgba[j]>=245)rgba[j]=255;
+   g.putImageData(part,x,0);
+  }
   const bytes=g.getImageData(32,0,384,h).data;
   const color=new Uint8Array(bytes.buffer),result={i,n,color};
   if(!flat){
@@ -1944,7 +2009,7 @@ function tileSource(){
   if(closed||simpleView||typeof Worker!=='function'||typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function')return;
 
   try{
-   const defs=[deadline,imageLoaded,decodePlate,releasePlate,sprigsIn,needsBase,spansFor,soften,bakeMaterial,trailDepth,relief,mipChain,painter].map(fn=>fn.toString()).join('\n');
+   const defs=[deadline,imageLoaded,decodePlate,releasePlate,sprigsIn,needsBase,spansFor,soften,bakeMaterial,trailDepth,crossingDepth,relief,mipChain,painter].map(fn=>fn.toString()).join('\n');
    const code="'use strict';\n"+defs+`
     function sheet(w,h){return new OffscreenCanvas(w,h)}
     let render;
@@ -2404,7 +2469,7 @@ void main(){
  if(trailPx.x>21854.&&trailPx.x<22740.&&trailPx.y>592.)road=vec4(0.);
  // Reproject just the painted lip and cliff face. Filtering uses the
  // original derivatives so the moving masks cannot change mip levels.
- if(trailPx.x<21500.&&road.a>.99&&roadUV.y>.15&&roadUV.y<.72){
+ if(road.a>.99&&roadUV.y>(trailPx.x>22880.?.08:.15)&&roadUV.y<.72){
   float h0=max(0.,1.-2.*textureGrad(trailRelief,roadUV,roadX,roadY).a)*(127./115.);
   float h1=max(0.,1.-2.*textureGrad(trailRelief,roadUV+shift*max(.46,h0),roadX,roadY).a)*(127./115.);
   float height=mix(h0,h1,.67);
@@ -2431,9 +2496,9 @@ void main(){
   if(grassAlpha>.001)road=over(fringe,road);
  }
  // Handrail rests on the near plank ends, about 3 cm in front.
- if(trailPx.x>21748.&&trailPx.x<22961.&&trailPx.y>134.&&trailPx.y<570.){
-  vec2 rope=trailPx+clamp(trailShift*1.2,vec2(-8.),vec2(8.));
-  rope=vec2(21866.+(rope.x-21726.)*.688,rope.y+462.);
+ if(trailPx.x>21672.&&trailPx.x<23030.&&trailPx.y>134.&&trailPx.y<570.){
+  vec2 rope=trailPx+clamp(trailShift*1.10,vec2(-8.),vec2(8.));
+  rope=vec2(21866.+(rope.x-21666.)*(860./1370.),rope.y+462.);
   grassUV=rope/(geometry[8].zw*2.);
   vec4 nearRail=textureGrad(path,grassUV,roadX,roadY);
   grassAlpha=nearRail.a;
