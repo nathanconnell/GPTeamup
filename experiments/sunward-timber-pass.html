@@ -133,7 +133,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <nav aria-label="Window controls">
 <div class="cluster">
 <button type="button" id="left" title="Pan left" aria-label="Pan left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-<div id="rail"><input type="range" id="pan" min="-1000" max="8100" value="8100" aria-label="Pan the landscape"></div>
+<div id="rail"><input type="range" id="pan" min="-1000" max="11600" value="11600" aria-label="Pan the landscape"></div>
 <button type="button" id="right" title="Pan right" aria-label="Pan right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 <div class="climb-buttons" role="group" aria-label="Ladder tree">
@@ -1238,11 +1238,12 @@ function trailDepth(pixels,mid,wide,w,h,x0,normal){
   return [h,h];
  }
  const stones=[frontRow];
+ const newRim=[9824,439,10040,472,10260,502,10500,525,10700,526,10940,500,11190,456,11335,440,11480,457,11615,454,11800,438,12020,408,12200,394,12380,395,12540,412,12720,440,12860,461];
  const depth=new Float32Array(w*h);
  for(let x=0;x<w;x++){
   const u=x0+x;
-  if(u<0||u>=10060)continue;
-  const t=u/60,i=Math.floor(t),y0=lip[i]+(lip[i+1]-lip[i])*(t-i);
+  if(u<0||u>=12860)continue;
+  const t=u/60,i=Math.floor(t),y0=u>=9824?profile(newRim,u):lip[i]+(lip[i+1]-lip[i])*(t-i);
   const step=u-3693;
   const stairs=step>=0&&step<=665;
   const edge=stairs?y0+(136+profile(verge,step)-y0)*sat(Math.min(step,665-step)/42):y0;
@@ -1334,7 +1335,7 @@ const sources=new Map();
 // The ladder is independent of the two overlapping pine panels.
 function fetchPlate(i,j){
  const variant=i===7&&(j===2||j===3)?'-pinebank':'';
- const id=i+'-'+j+variant;
+ const id=j==='wind'?'windcrest':j==='sprigs'?'spruce-ferns':j==='crest'?'suncrest':i+'-'+j+variant;
  if(!sources.has(id)){
   const get=async()=>{
    for(let attempt=0;attempt<2;attempt++){
@@ -1389,9 +1390,39 @@ function spansFor(i,n){
  }
  return spans;
 }
+// The anchored feet use annotation coordinates, independent of the tile grid.
+// Each placement references a separate transparent cutout. The tree and fern
+// art is shared across columns and uses the same shading as its host plane.
+const sprigs={
+ 6:[[4,1418,453,67],[6,3410,488,54],[5,3660,472,60]],
+ 7:[[5,1491,1026,53],[1,4125,1067,260],[0,4232,1075,181],[4,4363,1068,54]],
+ 8:[[6,4060,184,49],[4,4088,182,23],
+    [5,4921,195,28],[6,4919,224,19],[3,5228,232,27],[6,5555,195,19],
+    [4,5674,194,32],[3,5667,224,20],[5,6188,171,24]],
+ 13:[[0,2056,283,215],[2,2165,293,203],[1,2112,290,226],
+     [6,2040,286,36],[3,2147,294,31],[4,2200,295,24],
+     [3,5310,291,41],[5,5660,305,52],[1,6015,310,194],[4,5984,309,41],[6,6060,311,53],[3,6445,298,32]],
+ 14:[[6,5870,310,57],[5,6250,288,40],[3,6620,305,64],[4,6870,309,41]]
+};
+const cuts=[[228,5,266,783],[618,5,310,783],[1016,5,317,783],
+ [8,795,346,218],[385,795,359,218],[771,795,349,218],[1150,795,377,218]];
+function sprigsIn(i,n){
+ const l=n*384-32;
+ return (sprigs[i]||[]).filter(([id,x,y,h])=>{
+  const half=h*cuts[id][2]/cuts[id][3]/2;
+  return (x+half)*2>l&&(x-half)*2<l+448;
+ });
+}
+
+function needsBase(i,n){
+ return n*384-32<({6:5664,7:7520,8:9856}[i]??Infinity);
+}
 function panelsFor(i,n){
  const indices=new Set();
- for(const {first,last} of spansFor(i,n))for(let j=first;j<=last;j++)indices.add(j);
+ if(needsBase(i,n))for(const {first,last} of spansFor(i,n))for(let j=first;j<=last;j++)indices.add(j);
+ if((i===5&&n*384+416>4660&&n*384-32<4950)||(i===6&&n*384+416>5536)||(i===7&&n*384+416>7392))indices.add('wind');
+ if(sprigsIn(i,n).length)indices.add('sprigs');
+ if(i===8&&n*384+416>9824)indices.add('crest');
  return Array.from(indices);
 }
 // Filter the incoming strip in the worker instead of asking the GPU to
@@ -1454,7 +1485,7 @@ function painter(data){
  async function paintColumn({i,n,flat,blobs,incremental}){
   const [width,h,,nw,height]=data.layout[i];
   const padded=sheet(448,h),g=padded.getContext('2d',{willReadFrequently:true});
-  for(const {dest,from,count,flip,first,last} of spansFor(i,n)){
+  if(needsBase(i,n))for(const {dest,from,count,flip,first,last} of spansFor(i,n)){
    const a=await get(i,first,blobs);
    const edge=Math.max(0,first*1536-32);
    const artH=a.height;
@@ -1479,6 +1510,74 @@ function painter(data){
    g.save();g.translate(dest+(flip?count:0),0);if(flip)g.scale(-1,1);
    const drawH=i===7?h*760/data.landscape[7][4]:artH;
    g.drawImage(temp,0,h-drawH,count,drawH);g.restore();temp.width=1;
+  }
+  const left=n*384-32;
+  if(blobs.crest){
+   const art=await get(8,'crest',blobs);
+   // Two independent alpha cutouts. Clip along broken rock facets below
+   // the grass instead of crossfading adjacent panels.
+   g.save();g.translate(-left,0);
+   for(const [start,sy,height] of [[9824,0,490],[11324,520,504]]){
+    if(left+448<start||left>start+1536)continue;
+    g.save();g.beginPath();
+    g.moveTo(start+14,0);
+    for(const [x,v] of [[14,380],[11,410],[20,434],[7,450],[3,486],[26,524],[16,537],[30,558],[12,592],[18,641],[6,680],[24,745],[10,810],[21,940],[13,1108]])g.lineTo(start+x,v);
+    g.lineTo(start+1536,1108);g.lineTo(start+1536,0);g.closePath();g.clip();
+    g.clearRect(start,0,1536,1108);
+    // Fit just the walking surface between its two ink contours.
+    // Keep the rock wall at native resolution below the lip.
+    const first=sy===0;
+    g.translate(start,first?311:239);
+    const lip=first?153:190,cut=first?110:182;
+    g.drawImage(art,0,sy,1536,lip,0,0,1536,cut);
+    const wall=height-lip;
+    g.drawImage(art,0,sy+lip,1536,wall,0,cut,1536,wall);
+    g.translate(0,2*(cut+wall));g.scale(1,-1);
+    g.drawImage(art,0,sy+lip,1536,wall,0,cut,1536,wall);
+    g.restore();
+   }
+   g.restore();
+  }
+  if(blobs.wind){
+   const a=await get(0,'wind',blobs);
+   g.save();g.translate(-left,0);
+   const birch=[780,1,728,786],pine=[25,1,744,786];
+   function tree(rect,x,y,w,h){
+    if(x+w/2<left||x-w/2>left+448)return;
+    g.drawImage(a,...rect,x-w/2,y-h,w,h);
+   }
+   if(i===5){
+    tree(pine,4810,708,198,262);
+   }else{
+    const high=i===7,base=high?1980:822,start=high?7392:5536;
+    // Let the old bank disappear under a low, independent cutout hill.
+    const cut=start+128;
+    g.clearRect(cut,0,4096,h);
+    g.fillStyle='#28221f';g.fillRect(cut,base+184,4096,h);
+    for(let j=0;j<3;j++){
+     const x=start+1420*j;
+     if(x+1512<left||x>left+448)continue;
+     g.drawImage(a,12,794,1512,228,x,base,1512,228);
+    }
+    if(high){
+     tree(birch,7740,2130,378,540);
+     tree(pine,9010,2166,712,940);
+     tree(birch,9950,2160,352,430);
+    }else{
+     tree(pine,5820,982,420,546);
+     tree(birch,6470,990,314,390);
+     tree(pine,7320,970,348,424);
+     tree(birch,8100,998,450,603);
+    }
+   }
+   g.restore();
+  }
+  if(blobs.sprigs){
+   const art=await get(0,'sprigs',blobs);
+   for(const [id,x,y,size] of sprigsIn(i,n)){
+    const [u,v,cw,ch]=cuts[id],dh=size*2,dw=dh*cw/ch;
+    g.drawImage(art,u,v,cw,ch,Math.round(x*2-dw/2)-left,Math.round(y*2-dh),Math.round(dw),dh);
+   }
   }
   const bytes=g.getImageData(32,0,384,h).data;
   const color=new Uint8Array(bytes.buffer),result={i,n,color};
@@ -1521,7 +1620,7 @@ function prefetch(x,pad=0){
  }
 }
 function tileSource(){
- const data={layout,landscape};
+ const data={layout,landscape,sprigs,cuts};
  let worker=null,url=null,local=painter(data),waiting=null,closed=false,online=false;
  function discard(){
   online=false;
@@ -1545,7 +1644,7 @@ function tileSource(){
   if(closed||simpleView||typeof Worker!=='function'||typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function')return;
 
   try{
-   const defs=[deadline,imageLoaded,decodePlate,releasePlate,spansFor,soften,bakeMaterial,trailDepth,relief,mipChain,painter].map(fn=>fn.toString()).join('\n');
+   const defs=[deadline,imageLoaded,decodePlate,releasePlate,sprigsIn,needsBase,spansFor,soften,bakeMaterial,trailDepth,relief,mipChain,painter].map(fn=>fn.toString()).join('\n');
    const code="'use strict';\n"+defs+`
     function sheet(w,h){return new OffscreenCanvas(w,h)}
     let render;
