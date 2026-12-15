@@ -158,6 +158,15 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 </div>
 <button type="button" id="room" hidden><svg viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M6 8h12v8H6z"/></svg>View in room</button>
 </nav>
+<div style="text-align:center">
+<button id="inkRestore" hidden style="padding:0 18px">Restore last drawing</button>
+<div id="inkBar" hidden style="margin:10px auto;color:#e8c695">
+<span id="inkCount"></span>
+<input id="inkNotes" type="text" placeholder="Notes for the drawing" aria-label="Drawing notes" style="background:#171d22;border:1px solid #866444;padding:10px;border-radius:10px;user-select:text;touch-action:auto;cursor:text">
+<button id="inkFile" style="padding:0 16px">Download JSON</button>
+<button id="inkPicture" style="padding:0 16px">Current view PNG</button>
+<button id="inkClear" style="padding:0 16px">Clear</button>
+</div></div>
 <div id="status" role="status" class="loading">Loading Stone Meadow artwork…</div>
 <div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/cbbe6ba90c4c4160767f929ed0d526440deec153/experiments/sunward-timber-pass.html?tree">Open previous version</a></div>
 <script>
@@ -356,6 +365,10 @@ function heightFrame(x,dt=0,stick=0){
   if(!near){verticalKey=0;liftGoal=0}
   describeLadder();
  }
+ if(pendingLift&&Math.abs(x-pendingLift.pan)<.002){
+  if(near)lift=liftGoal=liftClamp(pendingLift.lift);
+  pendingLift=null;
+ }
  const dir=stick||verticalKey;
  if(near&&dir)liftGoal=liftClamp(liftGoal+dir*dt*239);
  const gap=liftGoal-lift;
@@ -470,8 +483,197 @@ changeMist(100);
 
 // A small quad below the landscape, in the same coordinate system as its
 // frame. A unit on the panel canvas is one millimeter in the room.
-const meter={width:1024,height:230,down:552,left:320,right:852};
+const meter={width:1024,height:322,down:598,left:320,right:852};
 const pointers=new Float32Array(4);
+// Coordinates are in the unwrapped artwork, in window units (1000 x 450).
+const cards=planes.map((p,i)=>({
+ name:['Sky & peaks','Blue ridge','Gold hills','Woods','Valley','Grove','Aspens','Pines','Path','Uplands','Stream','Orchard','Firs','Flowers','Brush'][i],
+ depth:p[7],speed:p[6],rise:rise[i],left:leftEdge[i]-500,top:p[5]-225
+}));
+cards.push({name:'Tree trunk',depth:barkDepth,speed:treeSpeed,rise:treeSpeed,left:trunkCenter*treeSpeed,top:137},
+ {...cards[15],name:'Rungs & limbs',depth:barkDepth-.024,speed:treeSpeed+2.15,left:trunkCenter*(treeSpeed+2.15),top:137-.58},
+ ...sheetsOfMist.map(([speed,y,w,h,depth],i)=>({name:i?'Near mist':'Far mist',speed,rise:speed,depth,left:-500,top:y-225})),
+ {name:'Window',depth:0,speed:0,rise:0,left:-500,top:-225});
+const colors=['#ff435e','#ffce36','#67ff73','#40ecff','#da91ff','#ffffff'];
+const ink={on:false,menu:false,layer:8,color:0,strokes:[],cursor:null,owner:null,current:null,rev:0,shown:pan};
+let pendingLift=null;
+const draftKey='sunward.timber.ink.v1';
+function inkData(){
+ return {scene:'Sunward • Timber Pass',version:1,units:'Window units, x right and y down from each layer origin. Window 1000 x 450. Depth in meters.',
+  camera:{pan:ink.shown,lift},layers:cards,strokes:ink.strokes,notes:$('inkNotes').value};
+}
+function preserveInk(){
+ try{localStorage.setItem(draftKey,JSON.stringify(inkData()))}catch{}
+}
+function inkBar(){
+ $('inkBar').hidden=!ink.strokes.length&&!$('inkNotes').value;
+ $('inkCount').textContent=ink.strokes.length+' stroke'+(ink.strokes.length===1?'':'s');
+}
+function inkStop(){
+ ink.current=null;ink.owner=null;ink.cursor=null;
+}
+function closeInk(){
+ inkStop();ink.on=ink.menu=false;ink.rev++;inkBar();
+}
+function inkUndo(){inkStop();ink.strokes.pop();ink.rev++;inkBar();preserveInk()}
+function saveInk(blob,ext){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);a.download='Sunward-'+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.'+ext;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('inkNotes').oninput=preserveInk;
+$('inkNotes').onkeydown=e=>e.stopPropagation();
+$('inkFile').onclick=()=>saveInk(new Blob([JSON.stringify(inkData())],{type:'application/json'}),'json');
+$('inkPicture').onclick=()=>{
+ if(!renderer)return;
+ paint();view.toBlob(blob=>{if(blob)saveInk(blob,'png')});
+};
+$('inkClear').onclick=()=>{
+ if(!confirm('Clear all marks and notes from this browser?'))return;
+ ink.strokes=[];$('inkNotes').value='';inkBar();preserveInk();paint();
+};
+try{
+ const draft=JSON.parse(localStorage.getItem(draftKey));
+ if(draft?.version===1&&(draft.strokes.length||draft.notes)){
+  $('inkRestore').hidden=false;
+  $('inkRestore').onclick=()=>{
+   ink.strokes=draft.strokes;$('inkNotes').value=draft.notes;inkBar();$('inkRestore').hidden=true;
+   pendingLift=draft.camera;set(draft.camera.pan,true);
+  };
+ }
+}catch{}
+const cardOrder=[19,14,13,8,16,15,7,6,18,5,4,12,3,17,11,10,9,2,1,0];
+function toolsForInk(){
+ if(!ink.on)return [[28,229,968,78,'✎   Annotate', 'open']];
+ if(ink.menu)return cardOrder.map((id,i)=>[10+i%5*202,9+Math.floor(i/5)*76,195,70,cards[id].name,id,ink.layer===id]);
+ return [[22,18,475,85,'Layer   ·   '+cards[ink.layer].name+'   ▾','layers',true],
+  [510,18,200,85,'Undo','undo'],[723,18,279,85,'Done','done'],
+  ...colors.map((c,i)=>[22+165*i,117,154,80,'',i,i===ink.color,c]),
+  [565,215,437,88,'Save & exit VR','save',true]];
+}
+function inkPanel(g){
+ g.textAlign='center';g.textBaseline='middle';
+ for(const [x,y,w,h,label,action,active,color] of toolsForInk()){
+  g.beginPath();g.roundRect(x,y,w,h,22);g.fillStyle=active?'#735330':'#303338';g.fill();
+  g.strokeStyle=active?'#ffdf9a':'#806446';g.lineWidth=active?4:1.5;g.stroke();
+  if(color){
+   g.beginPath();g.arc(x+w/2,y+h/2,25,0,7);g.fillStyle=color;g.fill();
+   if(active){g.fillStyle='#152126';g.font='bold 31px system-ui';g.fillText('✓',x+w/2,y+h/2)}
+  }else{
+   g.fillStyle='#ffebc6';g.font='600 '+(ink.menu?26:32)+'px system-ui';g.fillText(label,x+w/2,y+h/2,w-14);
+  }
+ }
+ if(ink.on&&!ink.menu){
+  g.textAlign='left';g.fillStyle='#ffe7bd';g.font='26px system-ui';
+  g.fillText('Hold trigger or pinch to draw',34,240);
+  g.fillStyle='#ccbda7';g.fillText('Download after leaving VR',34,278);
+ }
+}
+function inkTap(xr,h){
+ const tool=toolsForInk().find(([x,y,w,t])=>h.u>=x&&h.u<=x+w&&h.v>=y&&h.v<=y+t);
+ if(!tool)return;
+ const action=tool[5];ink.rev++;inkStop();
+ if(action==='open')ink.on=true;
+ else if(action==='layers')ink.menu=true;
+ else if(action==='undo')inkUndo();
+ else if(action==='done')closeInk();
+ else if(action==='save'){preserveInk();closeInk();xr.end().catch(()=>say('Exit VR to download your drawing.'))}
+ else if(ink.menu){ink.layer=action;ink.menu=false}
+ else ink.color=action;
+}
+// Mirror the landscape's off-axis projection, including the close-view limit.
+function inkEye(model,q){
+ const x=q.x-model[12],z=q.z-model[14],d=x*model[8]+z*model[10],near=Math.max(0,1-d);
+ let y=(model[13]-q.y)/.0016;
+ const extra=Math.max(0,Math.abs(y)-125);
+ y=Math.sign(y)*(Math.min(Math.abs(y),125)+extra/(1+extra/135));
+ return [(x*model[0]+z*model[2])/.0016,y,Math.max(1,d)-near/(1+near*4)];
+}
+function cardTransform(c,eye){
+ const a=c.depth/eye[2],b=1+c.depth/1.5;
+ return [(1+a)/b,ink.shown*c.speed-c.left-eye[0]*a/b,-lift*c.rise/ladder.speed-c.top-eye[1]*a/b];
+}
+function penPoint(h,eye){
+ if(!h)return null;
+ const x=(h.u-meter.width/2)/1.6,y=(h.v+meter.down-meter.height/2)/1.6;
+ if(Math.abs(x)>500||Math.abs(y)>225)return null;
+ const [s,dx,dy]=cardTransform(cards[ink.layer],eye);
+ return [x*s+dx,y*s+dy];
+}
+function mark(point){
+ if(!point){ink.current=null;return}
+ if(!ink.current){
+  ink.current={layer:ink.layer,color:colors[ink.color],pan:ink.shown,lift,points:[]};
+  ink.strokes.push(ink.current);ink.rev++;$('inkRestore').hidden=true;
+ }
+ const pts=ink.current.points,prev=pts.at(-1);
+ if(prev){
+  const d=Math.hypot(point[0]-prev[0],point[1]-prev[1]);
+  if(d<.65)return;
+  const weight=Math.min(1,.45+d*.045);
+  point=point.map((v,i)=>prev[i]+(v-prev[i])*weight);
+ }
+ pts.push(point.map(n=>Math.round(n*100)/100));
+}
+// Shared outline and fill passes keep adjacent line segments seamless. No additional landscape textures.
+function penRenderer(gl){
+ const p=linkProgram(gl,`#version 300 es
+ layout(location=0) in vec4 lineEnds;
+ layout(location=1) in vec4 tint;
+ uniform mat4 m,v,p;
+ out vec2 point;flat out vec4 ends;flat out vec4 color;
+ void main(){
+  ends=lineEnds;color=tint;
+  vec2 d=ends.zw-ends.xy;
+  vec2 axis=length(d)>.001?normalize(d):vec2(1.,0.);
+  float r=tint.a+1.5;
+  point=((gl_VertexID&1)==0?ends.xy-axis*r:ends.zw+axis*r)
+     +vec2(-axis.y,axis.x)*((gl_VertexID&2)==0?-r:r);
+  gl_Position=p*v*m*vec4(point*vec2(.0016,-.0016),0.,1.);
+ }`,`#version 300 es
+ precision highp float;
+ uniform bool outline;
+ in vec2 point;flat in vec4 ends;flat in vec4 color;out vec4 frag;
+ void main(){
+  if(abs(point.x)>500.||abs(point.y)>225.)discard;
+  vec2 d=ends.zw-ends.xy,q=point-ends.xy;
+  float r=length(q-d*clamp(dot(q,d)/max(.0001,dot(d,d)),0.,1.));
+  if(r>color.a+(outline?1.:0.))discard;
+  frag=vec4(outline?vec3(.06,.04,.08):color.rgb,1.);
+ }`);
+ const outline=gl.getUniformLocation(p,'outline');
+ const uniforms=['m','v','p'].map(k=>gl.getUniformLocation(p,k));
+ const vao=gl.createVertexArray(),buf=gl.createBuffer();
+ gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+ for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,16*i);gl.vertexAttribDivisor(i,1)}
+ gl.bindVertexArray(null);
+ let data=new Float32Array(4096);
+ return {draw(model,v){
+  const eye=inkEye(model,v.transform.position);
+  let n=0;
+  function stroke(layer,color,pts,r){
+   const [s,x,y]=cardTransform(cards[layer],eye),rgb=parseInt(color.slice(1),16);
+   for(let i=pts.length===1?0:1;i<pts.length;i++){
+    const a=pts[i?i-1:0],b=pts[i],x1=(a[0]-x)/s,y1=(a[1]-y)/s,x2=(b[0]-x)/s,y2=(b[1]-y)/s;
+    if(Math.min(x1,x2)>510||Math.max(x1,x2)<-510||Math.min(y1,y2)>235||Math.max(y1,y2)<-235)continue;
+    if(n===data.length){const next=new Float32Array(n*2);next.set(data);data=next}
+    data[n++]=x1;data[n++]=y1;data[n++]=x2;data[n++]=y2;
+    data[n++]=(rgb>>16)/255;data[n++]=(rgb>>8&255)/255;data[n++]=(rgb&255)/255;data[n++]=r;
+   }
+  }
+  for(const a of ink.strokes)stroke(a.layer,a.color,a.points,1.8);
+  if(ink.cursor)stroke(ink.layer,colors[ink.color],[ink.cursor],5);
+  if(!n)return;
+  gl.useProgram(p);gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,data,gl.STREAM_DRAW,0,n);
+  [model,v.transform.inverse.matrix,v.projectionMatrix].forEach((a,i)=>gl.uniformMatrix4fv(uniforms[i],false,a));
+  for(const pass of [1,0]){
+   gl.uniform1i(outline,pass);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n/8);
+  }
+  gl.bindVertexArray(null);
+ },release(){gl.deleteProgram(p);gl.deleteVertexArray(vao);gl.deleteBuffer(buf)}};
+}
+
 function drawMeter(c){
  const g=c.getContext('2d'),{left,right,width,height}=meter;
  g.clearRect(0,0,width,height);
@@ -496,6 +698,7 @@ function drawMeter(c){
    g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.fill();
   }
  }
+ inkPanel(g);if(ink.on)return;
  row(60,reliefOn?'Normal strength':'Relief off',normalPercent,reliefOn);
  line(40,115,width-40,115,1,'#524336');
  row(170,'Mist density',mistPercent,true);
@@ -538,7 +741,7 @@ function meterRenderer(gl){
  return {
   draw(model,v){
    gl.useProgram(p);
-   const key=normalPercent+(reliefOn?0:201)+402*mistPercent;
+   const key=normalPercent+(reliefOn?0:201)+402*mistPercent+100000*ink.rev;
    if(lastKey!==key){
     drawMeter(face);gl.activeTexture(gl.TEXTURE0+14);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
@@ -578,32 +781,58 @@ function meterInput(xr,space,currentModel){
   const input=e.inputSource;
   used.delete(input);
   const h=meterHit(e.frame,space,currentModel(),input);
-  if(!h?.inside)return false;
+  if(!h?.inside){
+   if(!ink.on)return false;
+   used.add(input);
+   if(!ink.owner&&!ink.menu&&h){
+    const eye=ink.eye;
+    const point=eye&&penPoint(h,eye);
+    if(point){ink.owner=input;mark(point)}
+   }
+   return true;
+  }
+  if(ink.on||h.v>221){
+   used.add(input);
+   if(!owner&&!ink.owner)inkTap(xr,h);
+   return true;
+  }
   // Consume clicks on the entire panel so pinching its label doesn't
   // accidentally recenter or turn the torch on.
   used.add(input);
   if(!owner&&h.u>=meter.left-45&&h.u<=meter.right+45){
-   owner=input;adjust=h.v<meter.height/2?changeNormal:changeMist;slideAt(h.u,adjust);
+   owner=input;adjust=h.v<115?changeNormal:changeMist;slideAt(h.u,adjust);
   }
   return true;
  }
  xr.onselectstart=begin;
- xr.onselectend=e=>{if(e.inputSource===owner)owner=null};
+ function finishPen(input){
+  if(input===ink.owner){inkStop();preserveInk()}
+ }
+ xr.onselectend=e=>{if(e.inputSource===owner)owner=null;finishPen(e.inputSource)};
  return {
   consumed(e){
    if(!e?.inputSource)return false;
-   if(used.delete(e.inputSource))return true;
+   if(used.delete(e.inputSource)){finishPen(e.inputSource);return true}
    // Some pointer sources deliver just a single select.
-   if(!owner&&begin(e)){used.delete(e.inputSource);owner=null;return true}
+   if(!owner&&begin(e)){used.delete(e.inputSource);finishPen(e.inputSource);owner=null;return true}
    return false;
   },
-  update(frame){
+  update(frame,pose){
    pointers.fill(-100);
-   if(xr.visibilityState!=='visible'){owner=null;return}
+   ink.cursor=null;
+   if(xr.visibilityState!=='visible'){owner=null;inkStop();return}
+   if(ink.owner&&!Array.from(xr.inputSources).includes(ink.owner))inkStop();
+   ink.eye=inkEye(currentModel(),pose.transform.position);
+   if(ink.on)beam.active=false;
    let held=false;
    for(const source of xr.inputSources){
     if(source===owner)held=true;
     const h=meterHit(frame,space,currentModel(),source);
+    if(ink.on&&!ink.menu&&(!ink.owner||ink.owner===source)){
+     const point=penPoint(h,ink.eye);
+     if(point&&(!ink.cursor||source.handedness==='right'))ink.cursor=point;
+     if(ink.owner===source)mark(point);
+    }
     if(!h)continue;
     const active=source===owner;
     if(active)slideAt(h.u,adjust);
@@ -780,7 +1009,7 @@ function paint(dt=0){
 }
 function wake(){if(!raf&&!session)raf=requestAnimationFrame(move)}
 function set(t,now=false){
- target=clamp(t);if(now)pan=target;
+ target=clamp(t);if(pendingLift&&Math.abs(target-pendingLift.pan)>.002)pendingLift=null;if(now)pan=target;
  slider.value=Math.round(target*1000);wake();
 }
 // Do not accumulate stick or key input behind a delayed upload.
@@ -2062,7 +2291,7 @@ function program(gl,rim,pieces){
  gl.uniform1fv(loc('distanceToPlane[0]'),planes.map(a=>a[7]));
  const u=Object.fromEntries(['model','proj','eye','viewer','offset','climb','lit','reliefStrength','mistAmount','lamp','lampAxis'].map(k=>[k,loc(k)]));
  return {
-  cache,ready:cache.ready,
+  cache,ready:cache.ready,pen:null,
   draw(model,v,offset){
 
    gl.useProgram(p);
@@ -2077,8 +2306,12 @@ function program(gl,rim,pieces){
    gl.uniform4f(u.lamp,beam.origin[0],beam.origin[1],beam.origin[2],beam.active?1:0);
    gl.uniform3fv(u.lampAxis,beam.axis);
    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+   ink.shown=offset;
+   if(ink.strokes.length||ink.cursor){
+    this.pen??=penRenderer(gl);this.pen.draw(model,v);
+   }
   },
-  release(){cache.stop();textures.forEach(t=>gl.deleteTexture(t));gl.deleteProgram(p)}
+  release(){this.pen?.release();cache.stop();textures.forEach(t=>gl.deleteTexture(t));gl.deleteProgram(p)}
  };
 }
 function anchor(transform){
@@ -2092,7 +2325,8 @@ async function enter(){
   xr=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['hand-tracking']});session=xr;
   let origin,panel,prev=0;verticalKey=0;roomTorch=pointerTorch;beam.active=false;
   xr.addEventListener('end',()=>{
-   panel?.release();session=null;pointerRay();updateControls();room.disabled=false;hold=0;last=0;sizeView();set(pan,true);
+   if(ink.strokes.length||ink.on)preserveInk();
+   closeInk();panel?.release();session=null;pointerRay();updateControls();room.disabled=false;hold=0;last=0;sizeView();set(pan,true);
   },{once:true});
   room.disabled=true;
   const gl=desktopGL;
@@ -2121,7 +2355,7 @@ async function enter(){
    if(!origin)origin=anchor(pose.transform);
    if(xr.visibilityState==='visible')trackRight(frame,space,origin,xr.inputSources);
    else beam.active=false;
-   adjust.update(frame);
+
    let stick=0,vertical=0;
    if(xr.visibilityState==='visible')for(const input of xr.inputSources){
     const axes=input.gamepad?.axes;
@@ -2130,6 +2364,7 @@ async function enter(){
     if(Math.abs(val)>Math.abs(stick))stick=val;
     if(Math.abs(climb)>Math.abs(vertical))vertical=climb;
    }
+   if(ink.owner){vertical=stick=0;target=pan}
    if(nearTree&&Math.abs(vertical)>.18&&Math.abs(vertical)>Math.abs(stick)){
     stick=0;vertical=Math.sign(vertical)*(Math.abs(vertical)-.18)/.82;
    }else vertical=0;
@@ -2138,7 +2373,8 @@ async function enter(){
    gl.bindFramebuffer(gl.FRAMEBUFFER,baseLayer.framebuffer);
    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
    const shown=renderer?.cache.seek(pan,dt);
-   if(renderer)heightFrame(shown,dt,vertical);
+   if(renderer){heightFrame(shown,dt,vertical);ink.shown=shown}
+   adjust.update(frame,pose);
    for(const v of pose.views){
     const r=baseLayer.getViewport(v);gl.viewport(r.x,r.y,r.width,r.height);
     if(renderer){renderer.draw(origin,v,shown);panel.draw(origin,v)}
