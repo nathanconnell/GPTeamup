@@ -204,7 +204,10 @@ if(isQuest||navigator.xr?.requestSession){
  room.disabled=true;room.hidden=false;
 }
 const standalone=location.href;
-const lean=new URLSearchParams(location.search).get('lite')==='1';
+const options=new URLSearchParams(location.search);
+// An opt-in, prepainted copy of this level, with no terrain streaming.
+const resident=options.get('resident')==='1'&&options.get('basic')!=='1';
+const lean=resident||options.get('lite')==='1';
 const simpleView=new URLSearchParams(location.search).get('basic')==='1';
 function deadline(task,ms,label){
  let timer;
@@ -935,6 +938,7 @@ async function prepare(){
   if(simpleView)throw Error('Simple view selected');
   desktopGL=view.getContext('webgl2',{alpha:true,depth:false,stencil:false,antialias:false,premultipliedAlpha:true});
   if(!desktopGL)throw Error('Using canvas fallback');
+  if(resident&&desktopGL.getParameter(desktopGL.MAX_TEXTURE_SIZE)<5888)throw Error('Page size unavailable');
   startup.note('Preparing the frame…');
   const rim=await deadline(frameArt(),4000,'Frame image');
   let generation=0;
@@ -969,6 +973,14 @@ async function prepare(){
   if(!renderer)throw Error('Graphics context unavailable');
   sunButton.hidden=false;$('switches').hidden=false;$('normal-control').hidden=lean;reliefButton.hidden=lean;
  }catch(err){
+  if(resident&&desktopGL){
+   // Keep the standard lightweight VR view available on lower memory devices.
+   const alternate=new URL(location.href);
+   alternate.searchParams.delete('resident');alternate.searchParams.set('lite','1');
+   alternate.searchParams.set('preload','1');alternate.searchParams.set('fallback','1');
+   console.warn('Full trail unavailable, opening the streamed view',err);
+   location.replace(alternate);return;
+  }
   roomFailure=String(err.message||err).slice(0,100);
   console.warn(err);
   sunButton.hidden=true;$('switches').hidden=true;$('normal-control').hidden=true;
@@ -1109,16 +1121,23 @@ async function openLandscape(){
    return r.blob();
   }).then(blob=>{ladderFile=blob});
   const distanceArt=Promise.all([landscapeSheets(),deadline(loadPine,25000,'Ladder pine')]);
-  prefetch(pan);
+  if(!resident)prefetch(pan);
   await distanceArt;
   stageName='landscape setup';
   await prepare();
+  if(resident&&desktopGL&&!renderer)return;
   if(renderer)sizeView(false);
+  if(resident&&renderer){
+   const note=$('cacheNote');
+   note.textContent='Whole trail loaded · Ready to explore offline in this tab'+
+    (options.get('scale')==='0.8'?' · VR resolution 80%':'');
+   note.hidden=false;
+  }
   stageName='first frame';
   $('mist-control').hidden=false;paint();startup.finish();describeLadder();
  }catch(err){startup.fail(stageName,err);return}
  room.disabled=false;
- if(new URLSearchParams(location.search).get('preload')==='1')prepareOffline();
+ if(!resident&&options.get('preload')==='1')prepareOffline();
  if(!topLevel&&!room.hidden){
   room.lastChild.textContent='Open for MR';
   room.onclick=()=>window.open(standalone,'_blank','noopener,noreferrer');
@@ -1430,7 +1449,17 @@ const layout={
 };
 if(lean)for(const i of [6,7,13,14])layout[i][3]=0;
 const moving=Object.keys(layout).map(Number);
-function cacheWidth(i,w){return layout[i]?w*384*layout[i][2]/layout[i][0]:w}
+// Each page overlaps the adjacent one by 64 texels at each edge.
+// [page count, world span, content pixels, height] for the High Crossing.
+const fixedPages={
+ 5:[3,3584,2688,384],
+ 6:[3,3584,2688,480],
+ 7:[3,4352,3808,672],
+ 8:[3,4608,5760,704],
+ 13:[4,4608,4608,408],
+ 14:[4,4608,4608,408]
+};
+function cacheWidth(i,w){return resident&&fixedPages[i]?fixedPages[i][1]:layout[i]?w*384*layout[i][2]/layout[i][0]:w}
 let fallbackCache;
 const sources=new Map();
 // The ladder is independent of the two overlapping pine panels.
@@ -1456,9 +1485,9 @@ function fetchPlate(i,j){
  }
  return sources.get(id);
 }
-async function decodePlate(blob){
+async function decodePlate(blob,settings={}){
  if(typeof createImageBitmap==='function'){
-  try{return await deadline(createImageBitmap(blob),2200,'Panel decode')}
+  try{return await deadline(createImageBitmap(blob,settings),2200,'Panel decode')}
   catch(e){if(typeof Image==='undefined')throw e}
  }
  const img=new Image(),url=URL.createObjectURL(blob);
@@ -2013,7 +2042,7 @@ function prefetch(x,pad=0){
 }
 // Optional compressed-art preload. Texture residency stays bounded.
 async function prepareOffline(){
- const note=$('cacheNote'),mode=lean?'Lightweight':'Full lighting';
+ const note=$('cacheNote'),mode=lean?(options.has('fallback')?'Streaming fallback':'Lightweight'):'Full lighting';
  note.hidden=false;note.textContent=mode+' · Loading the whole trail…';
  const unique=new Map();
  for(const i of moving){
@@ -2209,7 +2238,7 @@ function columnCache(upload,finish,flat=false){
   source.get(job).then(tile=>{
    if(stopped)return;
    const elapsed=Math.min(320,performance.now()-began);
-   meanCost=samples?meanCost*.84+elapsed*.16:elapsed;samples++;
+   meanCost=samples?meanCost*.95+elapsed*.05:elapsed;samples++;
    loaded++;queue.set(job.key,tile);
    if(!session&&requested!==shown)wake();
   }).catch(e=>{
@@ -2251,8 +2280,8 @@ function columnCache(upload,finish,flat=false){
   if(d&&d!==direction){direction=d;produce()}
   if(d)lastMotion=now;
   // Normally transfer at most 1 MiB per frame. Allow a second MiB
-  // for a fast slider seek or when there are fewer frames to work with.
-  commit(d,dt>.021||Math.abs(delta)>.09?2:1);
+  // for a fast slider seek. Avoid extra work following a missed frame.
+  commit(d,Math.abs(delta)>.09?2:1);
   if(!d){if(transfer&&!session)wake();return shown}
   let room=Infinity;
   for(const r of rows){
@@ -2264,13 +2293,12 @@ function columnCache(upload,finish,flat=false){
   // A sustained decoder bottleneck calls for a steady pace, not a
   // repeated sprint into the cache boundary. Account for all six rows.
   const capacity=1000/(Math.max(1,meanCost)*columnsPerUnit);
-  const pace=samples>=5&&queue.size<6?capacity*(.80+.08*queue.size):2.6;
-  cruise=Math.min(2.6,cruise+Math.min(3*dt,(pace-cruise)*Math.min(1,dt*12)));
+  const pace=samples>=5?Math.min(2.6,capacity*.85):2.6;
+  cruise+=(pace-cruise)*(1-Math.exp(-dt*3));
   const speed=Math.min(cruise,1.02+Math.abs(delta)*3.8);
   const step=Math.min(speed*dt,Math.max(0,room)*Math.min(1,dt*29));
   if(Math.abs(delta)<=step+1e-8)shown=x;
   else shown+=d*step;
-  if(room<.025)cruise=Math.min(cruise,Math.max(.1,room*29));
   if(!session&&(transfer||(shown!==requested&&(step>1e-8||queue.size&&!delayed.size&&!fetching.size))))wake();
   return shown;
  }
@@ -2304,19 +2332,56 @@ function flatCache(){
 }
 
 // Local tree pixels have a 49 px overlap at the fold for filtered samples.
+// Stack pages vertically within each sampler. Keep gradients continuous
+// across page changes so a join never selects the coarsest mip level.
+function pageConstants(i){
+ const [count,span,width]=fixedPages[i];
+ return 'vec4('+[384/span,width/(width+128),64/(width+128),1/count].join(',')+')';
+}
 const pineProjection=`
+const bool fixedBanks=${resident?'true':'false'};
+uniform sampler2D trunkAtlas;
+vec4 pageInfo(int i){
+ if(i<=6)return ${pageConstants(5)};
+ if(i==7)return ${pageConstants(7)};
+ if(i==8)return ${pageConstants(8)};
+ return ${pageConstants(13)};
+}
+vec2 bankUV(int i,vec2 uv){
+ if(!fixedBanks||i==4)return uv;
+ vec4 info=pageInfo(i);
+ float u=uv.x+info.x;
+ float page=clamp(floor(u),0.,round(1./info.w)-1.);
+ float v=i==7?(uv.y-.375)*1.6:uv.y;
+ return vec2(clamp(u-page,0.,1.)*info.y+info.z,(page+clamp(v,.003,.997))*info.w);
+}
+vec2 bankGrad(int i,vec2 d){
+ if(!fixedBanks)return d;
+ vec4 info=pageInfo(i);
+ return d*vec2(info.y,(i==7?1.6:1.)*info.w);
+}
+// Match the original world-space shadow softness at the new density.
+// Keep the entire low-resolution filter footprint within one page.
+float canopy(sampler2D art,int i,vec2 pt,float lod){
+ if(!fixedBanks||i==4)return textureLod(art,pt,lod).a;
+ lod-=i==7?1.18:1.41;
+ float margin=.625*exp2(ceil(lod))/(i==5?384.:i==6?480.:672.);
+ float top=i==7?.375:0.;
+ pt.y=clamp(pt.y,mix(top,1.,margin),mix(top,1.,1.-margin));
+ return textureLod(art,bankUV(i,pt),lod).a;
+}
 uniform vec3 boardOrigin;
 uniform vec2 climber;
 vec2 barkUV(vec2 pt){
  float lower=step(1086.,pt.y);
- return vec2(.25+lower*.5+(pt.x-362.)/3456.,(pt.y-1086.*lower+49.)*(.375/1184.));
+ return vec2(.25+lower*.5+(pt.x-362.)/3456.,(pt.y-1086.*lower+49.)*((fixedBanks?1.:.375)/1184.));
 }
 float barkMask(vec2 pt,float lod){
  if(any(greaterThan(abs(pt-vec2(362.,1086.)),vec2(362.,1086.))))return 0.;
- return textureLod(pines,barkUV(pt),lod).a;
+ return textureLod(${resident?'trunkAtlas':'pines'},barkUV(pt),lod).a;
 }
 float bankMask(vec2 pt,float lod){
- return pt.y<.375?0.:textureLod(pines,pt,lod).a;
+ return pt.y<.375?0.:canopy(pines,7,pt,lod);
 }
 `;
 const vertex=`#version 300 es
@@ -2361,9 +2426,9 @@ float opening(int i,sampler2D foliage,vec2 center,vec2 e,float z){
  vec2 s=13./geometry[i].zw;
  if(a.y<(i==7?.375:0.))return 1.;
  float lod=i==4?3.9:4.9;
- float cover=textureLod(foliage,a,lod).a*2.
-   +textureLod(foliage,a+s,lod).a+textureLod(foliage,a-s,lod).a
-   +textureLod(foliage,a+vec2(s.x,-s.y),lod).a+textureLod(foliage,a+vec2(-s.x,s.y),lod).a;
+ float cover=canopy(foliage,i,a,lod)*2.
+   +canopy(foliage,i,a+s,lod)+canopy(foliage,i,a-s,lod)
+   +canopy(foliage,i,a+vec2(s.x,-s.y),lod)+canopy(foliage,i,a+vec2(-s.x,s.y),lod);
  return clamp(1.-cover/6.,0.,1.);
 }
 void main(){
@@ -2544,19 +2609,19 @@ void main(){
  vec4 mid=texture(nearHill,layerUV[2]);
  vec4 ridge=texture(foothillWoods,layerUV[3]);
  vec4 vale=texture(valley,layerUV[4]);
- vec4 grove=texture(trees,layerUV[5]);
- vec4 aspen=texture(aspens,layerUV[6]);
- vec4 pine=texture(pines,layerUV[7]);
+ vec4 grove=textureGrad(trees,bankUV(5,layerUV[5]),bankGrad(5,dFdx(layerUV[5])),bankGrad(5,dFdy(layerUV[5])));
+ vec4 aspen=textureGrad(aspens,bankUV(6,layerUV[6]),bankGrad(6,dFdx(layerUV[6])),bankGrad(6,dFdy(layerUV[6])));
+ vec4 pine=textureGrad(pines,bankUV(7,layerUV[7]),bankGrad(7,dFdx(layerUV[7])),bankGrad(7,dFdy(layerUV[7])));
  if(layerUV[7].y<.375)pine=vec4(0.);
  vec2 tree=sunTree.zw;
- vec2 treeScale=vec2(1./3456.,.375/1184.);
+ vec2 treeScale=vec2(1./3456.,(fixedBanks?1.:.375)/1184.);
  vec2 tx=dFdx(tree)*treeScale,ty=dFdy(tree)*treeScale;
  vec4 trunk=vec4(0.);
  if(all(lessThan(abs(tree-vec2(362.,1086.)),vec2(362.,1086.))))
-  trunk=textureGrad(pines,barkUV(tree),tx,ty);
- vec2 roadUV=layerUV[8],roadX=dFdx(roadUV),roadY=dFdy(roadUV);
+  trunk=textureGrad(${resident?'trunkAtlas':'pines'},barkUV(tree),tx,ty);
+ vec2 roadUV=layerUV[8],roadX=bankGrad(8,dFdx(roadUV)),roadY=bankGrad(8,dFdy(roadUV));
  vec2 shift=clamp(trailShift,vec2(-3.8,-2.6),vec2(3.8,2.6))/geometry[8].zw;
- vec4 road=textureGrad(path,roadUV,roadX,roadY);
+ vec4 road=textureGrad(path,bankUV(8,roadUV),roadX,roadY);
  vec2 trailPx=roadUV*geometry[8].zw*2.;
  bool trimmed=trailPx.x>=9842.&&trailPx.x<21486.;
  float gapY=(trailPx.x<11336.||(trailPx.x>=12836.&&trailPx.x<14736.))?298.:239.;
@@ -2565,16 +2630,16 @@ void main(){
  // Reproject just the painted lip and cliff face. Filtering uses the
  // original derivatives so the moving masks cannot change mip levels.
  if(road.a>.99&&roadUV.y>(trailPx.x>22880.?.08:.15)&&roadUV.y<.72){
-  float h0=max(0.,1.-2.*textureGrad(trailRelief,roadUV,roadX,roadY).${lean?'r':'a'})*(127./115.);
-  float h1=max(0.,1.-2.*textureGrad(trailRelief,roadUV+shift*max(.46,h0),roadX,roadY).${lean?'r':'a'})*(127./115.);
+  float h0=max(0.,1.-2.*textureGrad(trailRelief,bankUV(8,roadUV),roadX,roadY).${lean?'r':'a'})*(127./115.);
+  float h1=max(0.,1.-2.*textureGrad(trailRelief,bankUV(8,roadUV+shift*max(.46,h0)),roadX,roadY).${lean?'r':'a'})*(127./115.);
   float height=mix(h0,h1,.67);
   if(height>.012){
    vec2 raised=roadUV+shift*height;
-   vec4 paint=textureGrad(path,raised,roadX,roadY);
+   vec4 paint=textureGrad(path,bankUV(8,raised),roadX,roadY);
    if(paint.a>.99){road=paint;roadUV=raised;}
   }
   if(lit){
-   float high=max(0.,1.-2.*textureGrad(trailRelief,roadUV-vec2(.85,2.15)/geometry[8].zw,roadX,roadY).${lean?'r':'a'})*(127./115.);
+   float high=max(0.,1.-2.*textureGrad(trailRelief,bankUV(8,roadUV-vec2(.85,2.15)/geometry[8].zw),roadX,roadY).${lean?'r':'a'})*(127./115.);
    road.rgb*=1.-.34*max(0.,high-height);
   }
  }
@@ -2586,7 +2651,7 @@ void main(){
  vec2 motion=clamp(trailShift-vec2(0.,1.05),vec2(-1.65,-1.2),vec2(1.65,1.2));
  vec2 grassUV=layerUV[8]+motion/geometry[8].zw-vec2(0.,320./1108.);
  if(trimmed&&trailPx.y>328.&&trailPx.y<gapY+312.){
-  vec4 fringe=textureGrad(path,grassUV,roadX,roadY);
+  vec4 fringe=textureGrad(path,bankUV(8,grassUV),roadX,roadY);
   grassAlpha=fringe.a;
   if(grassAlpha>.001)road=over(fringe,road);
  }
@@ -2595,7 +2660,7 @@ void main(){
   vec2 rope=trailPx+clamp(trailShift*1.10,vec2(-8.),vec2(8.));
   rope=vec2(21866.+(rope.x-21666.)*(860./1370.),rope.y+462.);
   grassUV=rope/(geometry[8].zw*2.);
-  vec4 nearRail=textureGrad(path,grassUV,roadX,roadY);
+  vec4 nearRail=textureGrad(path,bankUV(8,grassUV),roadX,roadY);
   grassAlpha=nearRail.a;
   road=over(nearRail,road);
  }
@@ -2702,7 +2767,7 @@ void main(){
    beam*=smoothstep(3.,54.,fromSun.y)*(1.-smoothstep(92.,310.,radius));
    if(beam>0.){
     vec2 toGate=dir*48.-fromSun;
-    float gap=(1.-textureLod(aspens,layerUV[6]+toGate*beamScale.x/geometry[6].zw,3.8).a)
+    float gap=(1.-canopy(aspens,6,layerUV[6]+toGate*beamScale.x/geometry[6].zw,3.8))
               *(1.-bankMask(layerUV[7]+toGate*beamScale.y/geometry[7].zw,3.8))
               *(1.-barkMask(tree+toGate/boardOrigin.z,3.8));
     haze=beam*gap*.165;
@@ -2711,8 +2776,8 @@ void main(){
    scene.rgb+=vec3(1.,.74,.37)*haze*(1.-.7*scene.rgb);
    if(road.a>.002){
     vec4 relief=roadMap;
-    float shade=1.-(1.-.40*textureLod(trees,shadeUV[0],5.1).a)
-                   *(1.-.66*textureLod(aspens,shadeUV[1],4.9).a)
+    float shade=1.-(1.-.40*canopy(trees,5,shadeUV[0],5.1))
+                   *(1.-.66*canopy(aspens,6,shadeUV[1],4.9))
                    *(1.-.84*bankMask(shadeUV[2],4.35))
                    *(1.-.84*barkMask(tree+fromSun*vec2(.024,.32)/boardOrigin.z,4.35));
 
@@ -2749,7 +2814,7 @@ void main(){
   vec2 dx=dFdx(at),dy=dFdy(at);
   float clearUntil=i==13?24042.:26842.;
   if(at.y>0.&&(at.y>.42||at.x*geometry[i].z*2.<clearUntil))
-   scene=over(vergeLight(i,at,dx,dy,vergeEye),scene);
+   scene=over(vergeLight(i,bankUV(i,at),bankGrad(i,dx),bankGrad(i,dy),vergeEye),scene);
  }
  // The sketch surface follows exactly the Path pen projection in both eyes.
  vec2 draft=local-vec2(${sketch.start.toFixed(2)},${sketch.grade.toFixed(2)});
@@ -2817,7 +2882,7 @@ function program(gl,rim,pieces){
   gl.texParameteri(target,gl.TEXTURE_MAX_LEVEL,levels-1);
   if(depth)gl.texStorage3D(target,levels,unit===13?gl.RG8:gl.RGBA8,w,h,depth);
   else gl.texStorage2D(target,levels,lean&&unit===12?gl.R8:gl.RGBA8,w,h);
-  gl.texParameteri(target,gl.TEXTURE_WRAP_S,rolling?gl.REPEAT:unit===9?gl.CLAMP_TO_EDGE:gl.MIRRORED_REPEAT);
+  gl.texParameteri(target,gl.TEXTURE_WRAP_S,rolling&&(!resident||unit===13)?gl.REPEAT:rolling||unit===9?gl.CLAMP_TO_EDGE:gl.MIRRORED_REPEAT);
   gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -2840,6 +2905,12 @@ function program(gl,rim,pieces){
  });
  valleyLayers.length=0;gl.generateMipmap(array);
  for(const i of [5,6,7,8]){
+  if(resident){
+   const [pages,,w,h]=fixedPages[i];
+   allocate(i,names[i],w+128,pages*h,0,true);
+   if(i===8)allocate(12,names[12],w+128,pages*h,0,true);
+   continue;
+  }
   const [,h,count,nw]=layout[i];
   allocate(i,names[i],384*count,h,0,true);
   if(nw)allocate(i+4,names[i+4],nw*count,layout[i][4],0,true);
@@ -2851,7 +2922,10 @@ function program(gl,rim,pieces){
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
  gl.uniform4fv(loc('mistLayout[0]'),sheetsOfMist.flatMap(b=>b.slice(0,4)));
  gl.uniform2fv(loc('mistDepth'),sheetsOfMist.map(b=>b[4]));
- allocate(14,'meadow',384*layout[13][2],layout[13][1],lean?2:4,true);
+ if(resident){
+  const [pages,,w,h]=fixedPages[13];
+  allocate(14,'meadow',w+128,pages*h,2,true);
+ }else allocate(14,'meadow',384*layout[13][2],layout[13][1],lean?2:4,true);
  if(lean)gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
  // The old pine bank uses the bottom 760/1216 of each texture.
  // Its empty upper 3/8 stores the climbable pine in two overlapping
@@ -2869,7 +2943,10 @@ function program(gl,rim,pieces){
   return c;
  }
  const bark=packTree(3456,Math.floor(pineH*3/8),false);
- bind(7);gl.texSubImage2D(plane,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,bark);bark.width=1;
+ if(resident)allocate(10,'trunkAtlas',bark.width,bark.height);
+ else bind(7);
+ gl.texSubImage2D(plane,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,bark);bark.width=1;
+ if(resident)gl.generateMipmap(plane);
  if(!lean){
  const maps=relief(7,packTree(2592,Math.floor(reliefH*3/8),true),0,1152,264);
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
@@ -2925,7 +3002,63 @@ function program(gl,rim,pieces){
   }
   return flush(allowance)?null:flush;
  }
- const cache=columnCache(upload,()=>{
+ // Prepainted terrain for this level only. Decode at most two pages at a
+ // time, discard CPU copies after transfer and never touch them in seek().
+ function residentCache(){
+  const jobs=[],abort=new AbortController();
+  let shown=pan,loaded=0;
+  for(const i of moving){
+   const [count,,width,h]=fixedPages[i];
+   for(let page=0;page<count;page++){
+    jobs.push([i,page,width+128,h]);
+    if(i===8)jobs.push([12,page,width+128,h]);
+   }
+  }
+  const total=jobs.length;
+  async function transferPages(){
+   while(jobs.length){
+    const [i,page,w,h]=jobs.shift();
+    const file=(i===12?'z':i)+'-'+page+(i===12?'.png':'.webp');
+    const blob=await deadline(fetch('sunward-hd/still/'+file,{signal:abort.signal}).then(r=>{
+     if(!r.ok)throw Error('Scenery '+file+' HTTP '+r.status);
+     return r.blob();
+    }),25000,file);
+    const bitmap=await decodePlate(blob,{premultiplyAlpha:'premultiply'});
+    try{
+     if(abort.signal.aborted)return;
+     if(bitmap.width!==w||bitmap.height!==h)throw Error('Unexpected scenery size for '+file);
+     if(i===12){
+      // The single channel stores the original raised path and bridge masks.
+      const c=sheet(w,h),g=c.getContext('2d',{willReadFrequently:true});
+      g.drawImage(bitmap,0,0);
+      const rgba=g.getImageData(0,0,w,h).data,depth=new Uint8Array(w*h);
+      for(let j=0;j<depth.length;j++)depth[j]=rgba[j*4];
+      c.width=1;
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+      gl.texSubImage2D(bind(i),0,0,page*h,w,h,gl.RED,gl.UNSIGNED_BYTE,depth);
+     }else{
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+      if(i>=13)gl.texSubImage3D(bind(14),0,0,page*h,i-13,w,h,1,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);
+      else gl.texSubImage2D(bind(i),0,0,page*h,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);
+     }
+     startup.note('Loading the whole trail · '+(++loaded)+' of '+total);
+    }finally{releasePlate(bitmap)}
+   }
+  }
+  async function boot(){
+   await Promise.all([transferPages(),transferPages()]);
+   if(abort.signal.aborted)return;
+   for(const i of [5,6,7,8,12,13,14])gl.generateMipmap(bind(i));
+   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  }
+  return {
+   ready:boot(),seek(x){return shown=clamp(x)},
+   get position(){return shown},
+   get state(){return {shown,requested:shown,pending:loaded!==total,loaded,slots:total,staged:0}},
+   stop(){abort.abort();jobs.length=0}
+  };
+ }
+ const cache=resident?residentCache():columnCache(upload,()=>{
   for(const unit of dirty)gl.generateMipmap(bind(unit));
   dirty.clear();
  });
@@ -2974,7 +3107,7 @@ async function enter(){
  let xr;
  try{
   xr=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['hand-tracking']});session=xr;
-  let origin,panel,prev=0;verticalKey=0;roomTorch=pointerTorch;beam.active=false;
+  let origin,panel,prev=0,velocity=0;verticalKey=0;roomTorch=pointerTorch;beam.active=false;
   xr.addEventListener('end',()=>{
    if(ink.strokes.length||ink.on)preserveInk();
    closeInk();panel?.release();session=null;pointerRay();updateControls();room.disabled=false;hold=0;last=0;sizeView();set(pan,true);
@@ -2984,7 +3117,9 @@ async function enter(){
   if(!gl)throw Error('WebGL 2 unavailable');
   await gl.makeXRCompatible();
   const space=await xr.requestReferenceSpace('local');
-  const baseLayer=new XRWebGLLayer(xr,gl,{alpha:true,depth:false,stencil:false,antialias:false});
+  // Optional A/B test for fragment cost. Both views use identical artwork.
+  const framebufferScaleFactor=options.get('scale')==='0.8'?.8:1;
+  const baseLayer=new XRWebGLLayer(xr,gl,{alpha:true,depth:false,stencil:false,antialias:false,framebufferScaleFactor});
   xr.updateRenderState({baseLayer});
   if(!renderer)throw Error("Graphics context is recovering");
   panel=meterRenderer(gl);
@@ -2992,7 +3127,7 @@ async function enter(){
   xr.onselect=e=>{
    if(adjust.consumed(e))return;
    if(e?.inputSource?.handedness==='right')roomTorch=!roomTorch;
-   else{origin=null;liftGoal=0;target=pan=0}
+   else{origin=null;liftGoal=velocity=0;target=pan=0}
   };
   xr.onsqueeze=e=>{
    if(!lean&&e.inputSource.handedness==='right'){reliefOn=!reliefOn;syncNormal()}
@@ -3015,17 +3150,25 @@ async function enter(){
     if(Math.abs(val)>Math.abs(stick))stick=val;
     if(Math.abs(climb)>Math.abs(vertical))vertical=climb;
    }
-   if(ink.owner){vertical=stick=0;target=pan}
+   if(ink.owner||xr.visibilityState!=='visible'){velocity=vertical=stick=0;target=pan}
    if(nearTree&&Math.abs(vertical)>.18&&Math.abs(vertical)>Math.abs(stick)){
     stick=0;vertical=Math.sign(vertical)*(Math.abs(vertical)-.18)/.82;
    }else vertical=0;
-   if(Math.abs(stick)>.16)drive(Math.sign(stick)*(Math.abs(stick)-.16)*dt*.85);
-   pan+=(target-pan)*(1-Math.exp(-dt*16));
-   gl.bindFramebuffer(gl.FRAMEBUFFER,baseLayer.framebuffer);
-   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+   // Integrate thumbstick speed over this exact frame interval. Anchor
+   // each step at the displayed position so a delay cannot bank movement.
+   const goal=Math.sign(stick)*Math.max(0,Math.abs(stick)-.16)*.85;
+   if(goal||velocity){
+    const blend=1-Math.exp(-16*dt);
+    const delta=goal*dt+(velocity-goal)*blend/16;
+    velocity+=(goal-velocity)*blend;
+    pan=target=clamp((renderer?.cache.position??pan)+delta);
+    if((!goal&&Math.abs(velocity)<.001)||pan===-1||pan===trailEnd)velocity=0;
+   }else pan+=(target-pan)*(1-Math.exp(-dt*16));
    const shown=renderer?.cache.seek(pan,dt);
    if(renderer){heightFrame(shown,dt,vertical);ink.shown=shown}
    adjust.update(frame,pose);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,baseLayer.framebuffer);
+   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
    for(const v of pose.views){
     const r=baseLayer.getViewport(v);gl.viewport(r.x,r.y,r.width,r.height);
     if(renderer){renderer.draw(origin,v,shown);panel.draw(origin,v)}
