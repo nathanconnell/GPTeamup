@@ -168,6 +168,7 @@ main{width:min(95vw,calc((100dvh - 151px)*2.087),2100px)}
 <button id="inkClear" style="padding:0 16px">Clear</button>
 </div></div>
 <div id="status" role="status" class="loading">Loading The High Crossing artwork…</div>
+<div id="cacheNote" hidden style="text-align:center;font:14px system-ui;color:#eed5a2;padding:6px" role="status"></div>
 <div id="recovery" hidden><a href="?basic=1">Open in simple view</a> · <a href="https://rawcdn.githack.com/nathanconnell/GPTeamup/cbbe6ba90c4c4160767f929ed0d526440deec153/experiments/sunward-timber-pass.html?tree">Open previous version</a></div>
 <script>
 // Install the escape route before reading the embedded artwork.
@@ -203,6 +204,7 @@ if(isQuest||navigator.xr?.requestSession){
  room.disabled=true;room.hidden=false;
 }
 const standalone=location.href;
+const lean=new URLSearchParams(location.search).get('lite')==='1';
 const simpleView=new URLSearchParams(location.search).get('basic')==='1';
 function deadline(task,ms,label){
  let timer;
@@ -361,7 +363,7 @@ function climbStep(amount){
 }
 function describeLadder(){
  if(nearTree)say('Ladder pine · Hold ↑ or ↓ to climb, drag vertically, or use the thumbstick.');
- else say(pointerTorch?'Aim at the nearest trees or trail. Pan with the slider. Toggle Relief to compare.':roomHint||hint);
+ else say(pointerTorch?(lean?'Lightweight view · Aim at trees or trail.':'Aim at the nearest trees or trail. Pan with the slider. Toggle Relief to compare.'):roomHint||hint);
 }
 function heightFrame(x,dt=0,stick=0){
  const near=nearLadder(x);
@@ -387,7 +389,7 @@ function sheet(w,h){
  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
 }
 // Reuse one WebGL context, texture set and shader in the browser and in room view.
-let desktopGL=null,renderer=null,ctx=null,lightEnabled=true,reliefOn=true;
+let desktopGL=null,renderer=null,ctx=null,lightEnabled=true,reliefOn=!lean;
 const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 const flatModel=identity.slice(),flatProjection=identity.slice();
 flatModel[14]=-1.5;
@@ -407,6 +409,7 @@ function syncNormal(){
  reliefButton.setAttribute('aria-pressed',String(reliefOn));
 }
 function changeNormal(n){
+ if(lean)return;
  n=Math.max(0,Math.min(200,Math.round(n)));
  if(n===normalPercent&&reliefOn)return;
  normalPercent=n;reliefOn=true;syncNormal();
@@ -705,7 +708,10 @@ function drawMeter(c){
   }
  }
  inkPanel(g);if(ink.on)return;
- row(60,reliefOn?'Normal strength':'Relief off',normalPercent,reliefOn);
+ if(lean){
+  g.fillStyle='#ffdf9a';g.font='500 31px system-ui';g.textAlign='left';g.textBaseline='middle';
+  g.fillText('Lightweight view   ·   Normal maps off',40,60);
+ }else row(60,reliefOn?'Normal strength':'Relief off',normalPercent,reliefOn);
  line(40,115,width-40,115,1,'#524336');
  row(170,'Mist density',mistPercent,true);
 }
@@ -875,7 +881,7 @@ function point(e){
 function updateControls(){
  flashlight.setAttribute('aria-pressed',String(pointerTorch));
  stage.classList.toggle('aiming',pointerTorch);
- reliefButton.disabled=!lightEnabled&&!pointerTorch;
+ reliefButton.disabled=lean||(!lightEnabled&&!pointerTorch);
  syncNormal();
  describeLadder();
 }
@@ -961,7 +967,7 @@ async function prepare(){
    await boot();
   }
   if(!renderer)throw Error('Graphics context unavailable');
-  sunButton.hidden=false;$('switches').hidden=false;$('normal-control').hidden=false;
+  sunButton.hidden=false;$('switches').hidden=false;$('normal-control').hidden=lean;reliefButton.hidden=lean;
  }catch(err){
   roomFailure=String(err.message||err).slice(0,100);
   console.warn(err);
@@ -1112,6 +1118,7 @@ async function openLandscape(){
   $('mist-control').hidden=false;paint();startup.finish();describeLadder();
  }catch(err){startup.fail(stageName,err);return}
  room.disabled=false;
+ if(new URLSearchParams(location.search).get('preload')==='1')prepareOffline();
  if(!topLevel&&!room.hidden){
   room.lastChild.textContent='Open for MR';
   room.onclick=()=>window.open(standalone,'_blank','noopener,noreferrer');
@@ -1131,7 +1138,7 @@ async function openLandscape(){
    enter();
   };
   if(renderer&&!room.hidden){
-   roomHint='Room view · Aim right hand · Right trigger or pinch toggles beam · Grip compares relief · Left recenters';
+   roomHint=lean?'Lightweight view · Normal maps off · Right trigger toggles beam':'Room view · Aim right hand · Right trigger or pinch toggles beam · Grip compares relief · Left recenters';
    updateControls();
   }
  }
@@ -1421,6 +1428,7 @@ const layout={
  5:[4800,1020,8,0,0],6:[6048,1280,9,288,960],7:[7680,2432,9,288,1440],
  8:[10060,1108,9,384,1108],13:[11760,812,8,384,812],14:[11760,812,8,384,812]
 };
+if(lean)for(const i of [6,7,13,14])layout[i][3]=0;
 const moving=Object.keys(layout).map(Number);
 function cacheWidth(i,w){return layout[i]?w*384*layout[i][2]/layout[i][0]:w}
 let fallbackCache;
@@ -1600,18 +1608,18 @@ function painter(data){
   return img;
  }
  async function paintColumn({i,n,flat,blobs,incremental}){
-  const [width,h,,nw,height]=data.layout[i];
+  const [width,h,,nw,height]=data.layout[i],channels=data.lean?1:4;
   if((i===8&&n*384-32>=data.sketch.start*2)||(i>=13&&!Object.keys(blobs).length)){
    // Empty cache strips still replace the old ring-buffer contents.
    const color=new Uint8Array(384*h*4),result={i,n,color};
    if(!flat){
-    const normal=result.normal=new Uint8Array(nw*height*4);
-    normal.fill(128);
-    const material=i===8?(result.material=new Uint8Array(128*704*2)):null;
+    if(nw)result.normal=new Uint8Array(nw*height*channels).fill(128);
+    if(i===8&&!data.lean)result.material=new Uint8Array(128*704*2);
     if(incremental){
      const blank=(w,h,c)=>Array.from({length:6},(_,l)=>new Uint8Array((w>>l)*(h>>l)*c));
-     result.maps={color:blank(384,h,4),normal:blank(nw,height,4)};
-     if(material)result.maps.material=blank(128,704,2);
+     result.maps={color:blank(384,h,4)};
+     if(nw)result.maps.normal=mipChain(result.normal,nw,height,channels,6);
+     if(result.material)result.maps.material=blank(128,704,2);
     }
    }
    return result;
@@ -1949,7 +1957,24 @@ function painter(data){
     const alpha=color[j+3];
     if(alpha<255)for(let k=j;k<j+3;k++)color[k]=Math.round(color[k]*alpha/255);
    }
-   if(nw){
+   if(nw&&data.lean){
+    // Preserve the hand-authored stereo offsets as a single R8 channel.
+    // No tangent normal, gloss or occlusion generation in this mode.
+    const pixels=g.getImageData(0,0,448,h).data;
+    const depth=new Uint8Array(448*h*4).fill(128);
+    if(left<21500){
+     const value=new Uint8Array(448*h);
+     for(let k=0,j=0;k<value.length;k++,j+=4){
+      const tone=(pixels[j]*3+pixels[j+1]*4+pixels[j+2])*.125;
+      value[k]=pixels[j+3]*(.30+.70*tone/255);
+     }
+     const mid=soften(value,448,h,2);
+     trailDepth(pixels,mid,soften(mid,448,h,5),448,h,left,depth);
+    }
+    if(left+448>21486)crossingDepth(pixels,448,h,left,depth);
+    const out=result.normal=new Uint8Array(384*h);
+    for(let y=0;y<h;y++)for(let x=0;x<384;x++)out[y*384+x]=depth[(y*448+x+32)*4+3];
+   }else if(nw){
     // One shared alpha silhouette drives normals, AO and gloss. Margins
     // exceed the combined blur and derivative footprints on both sides.
     const border=nw/12,full=nw+2*border;
@@ -1970,7 +1995,7 @@ function painter(data){
   }
   if(!flat&&incremental){
    const maps=result.maps={color:mipChain(color,384,h,4,6)};
-   if(nw)maps.normal=mipChain(result.normal,nw,height,4,nw===288?5:6);
+   if(nw)maps.normal=mipChain(result.normal,nw,height,channels,nw===288?5:6);
    if(result.material)maps.material=mipChain(result.material,128,704,2,6);
   }
   padded.width=1;return result;
@@ -1986,8 +2011,30 @@ function prefetch(x,pad=0){
   for(let n=left-pad;n<left+count+pad;n++)for(const j of panelsFor(i,n))fetchPlate(i,j);
  }
 }
+// Optional compressed-art preload. Texture residency stays bounded.
+async function prepareOffline(){
+ const note=$('cacheNote'),mode=lean?'Lightweight':'Full lighting';
+ note.hidden=false;note.textContent=mode+' · Loading the whole trail…';
+ const unique=new Map();
+ for(const i of moving){
+  const [pixels,,count]=layout[i],scale=pixels/planes[i][3];
+  const at=x=>Math.round((500-leftEdge[i]+planes[i][6]*x)*scale/384-count/2);
+  for(let n=at(-1)-4;n<at(trailEnd)+count+4;n++)
+   for(const j of panelsFor(i,n))unique.set(i+':'+j,[i,j]);
+ }
+ const jobs=[...unique.values()];
+ let failures=0;
+ async function run(){
+  while(jobs.length){
+   const pair=jobs.pop();
+   try{await fetchPlate(...pair)}catch{failures++}
+  }
+ }
+ await Promise.all([run(),run(),run()]);
+ note.textContent=mode+(failures?' · Some artwork is missing. Reconnect and reload to retry.':' · Ready offline in this tab');
+}
 function tileSource(){
- const data={layout,landscape,sprigs,cuts,sketch};
+ const data={layout,landscape,sprigs,cuts,sketch,lean};
  let worker=null,url=null,local=painter(data),waiting=null,closed=false,online=false;
  function discard(){
   online=false;
@@ -2068,7 +2115,14 @@ function slot(i,n){const k=layout[i][2];return (n%k+k)%k}
 function columnCache(upload,finish,flat=false){
  const source=tileSource(),rows=[],queue=new Map();
  let shown=pan,requested=pan,direction=pan>3.5?-1:1;
- let stopped=false,loading=true,busy=false,loaded=0,online=false,blocked=false,stamp=0;
+ let stopped=false,loading=true,busy=false,loaded=0,online=false,stamp=0;
+ const delayed=new Set(),fetching=new Set(),ready=new Set();
+ function retryLater(job,e){
+  if(stopped)return;
+  delayed.add(job.key);
+  console.warn('Trail panel unavailable',job.key,e);
+  setTimeout(()=>{delayed.delete(job.key);produce()},2500);
+ }
  const key=(i,n)=>i+':'+n;
  let total=0,columnsPerUnit=0,meanCost=0,samples=0,cruise=2.6;
  for(const i of moving){
@@ -2103,7 +2157,7 @@ function columnCache(upload,finish,flat=false){
   online=true;produce();
  }
  function produce(){
-  if(!online||busy||blocked||stopped)return;
+  if(!online||busy||stopped)return;
   const candidates=[];
   // Spend spare time preparing a reversal only after motion has settled.
   // While moving, retain ready neighbors without rebuilding discarded art.
@@ -2114,7 +2168,9 @@ function columnCache(upload,finish,flat=false){
     const reversal=d!==direction;
     for(let k=0;k<(reversal?1:2);k++){
      const edge=c+d*(r.trigger+384*k)/r.rate;
-     if(edge< -1||edge>trailEnd)continue;
+     // A preemptive upload can put the reverse trigger past the end.
+     // Only reject edges that cannot be reached in this direction.
+     if(d>0?edge>trailEnd:edge< -1)continue;
      const n=next(r,d)+k*d;
      // Order by distance left before the cached pixels run out.
      const due=d*(c-shown)+r.radius+k*384/r.rate;
@@ -2131,7 +2187,20 @@ function columnCache(upload,finish,flat=false){
   // Bound prepared data independently of level length.
   const wanted=candidates.slice(0,source.threaded?9:6);
   for(const id of queue.keys())if(!wanted.some(j=>j.key===id))queue.delete(id);
-  const job=wanted.find(j=>!queue.has(j.key));
+  // Don't let a failed network request occupy the tile worker. Even if
+  // the next area is offline we can still turn around on cached scenery.
+  const wantedKeys=new Set(wanted.map(j=>j.key));
+  for(const k of ready)if(!wantedKeys.has(k))ready.delete(k);
+  let job;
+  for(const candidate of wanted){
+   const {i,n,key:id}=candidate;
+   if(queue.has(id)||delayed.has(id)||fetching.has(id))continue;
+   if(ready.delete(id)){job=candidate;break}
+   fetching.add(id);
+   Promise.all(panelsFor(i,n).map(j=>fetchPlate(i,j))).then(()=>{
+    fetching.delete(id);ready.add(id);produce();
+   },e=>{fetching.delete(id);retryLater(candidate,e);produce()});
+  }
   if(!job){
    if(movingNow&&!restTimer)restTimer=setTimeout(()=>{restTimer=0;produce()},260);
    return;
@@ -2144,10 +2213,7 @@ function columnCache(upload,finish,flat=false){
    loaded++;queue.set(job.key,tile);
    if(!session&&requested!==shown)wake();
   }).catch(e=>{
-   if(stopped)return;
-   console.warn('Trail panel unavailable',e);
-   blocked=true;
-   setTimeout(()=>{blocked=false;produce()},900);
+   retryLater(job,e);
   }).finally(()=>{
    busy=false;
    if(!stopped)produce();
@@ -2205,7 +2271,7 @@ function columnCache(upload,finish,flat=false){
   if(Math.abs(delta)<=step+1e-8)shown=x;
   else shown+=d*step;
   if(room<.025)cruise=Math.min(cruise,Math.max(.1,room*29));
-  if(!session&&(transfer||(shown!==requested&&(step>1e-8||queue.size))))wake();
+  if(!session&&(transfer||(shown!==requested&&(step>1e-8||queue.size&&!delayed.size&&!fetching.size))))wake();
   return shown;
  }
  return {
@@ -2360,6 +2426,7 @@ uniform sampler2D aspenRelief,pineRelief,trailRelief;
 uniform highp sampler2DArray materials,valleyStack,meadow;
 uniform bool lit;
 uniform float reliefStrength;
+const bool lite=${lean?'true':'false'};
 // Front-facing relief is independent of the solar disk. Tangent +Y points down
 // in the image, +Z out of the painting. Project each eye through the frame so a
 // broad reflection travels across the relief as the viewer leans or pans.
@@ -2369,6 +2436,7 @@ uniform vec3 lampAxis;
 uniform float distanceToPlane[15];
 // Reconstruct the original unit normal after filtering.
 vec3 surfaceNormal(vec2 slope){
+ if(lite)return vec3(0.,0.,1.);
  vec3 n=vec3(slope,sqrt(max(0.,1.-dot(slope,slope))));
  if(reliefStrength==1.)return n;
  if(reliefStrength==0.)return vec3(0.,0.,1.);
@@ -2416,6 +2484,7 @@ vec3 torchLight(int i,vec4 paint,vec2 slope,vec3 toEye,vec2 material){
  return power*paint.a*light*(1.-.91*tone);
 }
 vec3 modelSurface(vec4 ink,vec2 slope,vec3 halfLight,float strength,vec2 material){
+ if(lite)return vec3(0.);
  const vec3 key=vec3(-.670,-.542,.507);
  vec3 N=surfaceNormal(slope);
  // Subtract the flat response to preserve the illustrator's original values.
@@ -2438,7 +2507,7 @@ vec4 backlight(vec4 ink,vec4 data,vec2 toward,vec3 halfLight,float halo,float le
 
  float rim=max(0.,dot(detail.zw,toward));
  // Thin leaves transmit warm light. Trunks keep their original opacity.
- float thin=clamp(dot(abs(detail.zw),vec2(.6))+1.-ink.a,0.,1.);
+ float thin=clamp((lite?.25:dot(abs(detail.zw),vec2(.6)))+1.-ink.a,0.,1.);
  float leaf=leaves*smoothstep(.075,.35,ink.r-ink.b)*thin;
  vec3 litInk=(ink.rgb*vec3(.89,.90,.97)+vec3(.006,.006,.021)*ink.a)*material.r;
  litInk+=modelSurface(ink,detail.xy,halfLight,mix(1.03,.49,leaves)*(1.-.72*leaf),material);
@@ -2451,7 +2520,7 @@ vec4 vergeLight(int i,vec2 at,vec2 dx,vec2 dy,vec3 toEye){
  float slice=float(i-13);
  vec4 flower=textureGrad(meadow,vec3(at,slice),dx,dy);
  if(flower.a<.004||(!lit&&lamp.w<.5))return flower;
- vec4 normal=textureGrad(meadow,vec3(at,slice+2.),dx,dy);
+ vec4 normal=lite?vec4(.5):textureGrad(meadow,vec3(at,slice+2.),dx,dy);
  vec2 material=vec2(1.,.075);
  if(lit){
   vec3 halfLight=normalize(toEye+vec3(-.670,-.542,.507));
@@ -2496,8 +2565,8 @@ void main(){
  // Reproject just the painted lip and cliff face. Filtering uses the
  // original derivatives so the moving masks cannot change mip levels.
  if(road.a>.99&&roadUV.y>(trailPx.x>22880.?.08:.15)&&roadUV.y<.72){
-  float h0=max(0.,1.-2.*textureGrad(trailRelief,roadUV,roadX,roadY).a)*(127./115.);
-  float h1=max(0.,1.-2.*textureGrad(trailRelief,roadUV+shift*max(.46,h0),roadX,roadY).a)*(127./115.);
+  float h0=max(0.,1.-2.*textureGrad(trailRelief,roadUV,roadX,roadY).${lean?'r':'a'})*(127./115.);
+  float h1=max(0.,1.-2.*textureGrad(trailRelief,roadUV+shift*max(.46,h0),roadX,roadY).${lean?'r':'a'})*(127./115.);
   float height=mix(h0,h1,.67);
   if(height>.012){
    vec2 raised=roadUV+shift*height;
@@ -2505,7 +2574,7 @@ void main(){
    if(paint.a>.99){road=paint;roadUV=raised;}
   }
   if(lit){
-   float high=max(0.,1.-2.*textureGrad(trailRelief,roadUV-vec2(.85,2.15)/geometry[8].zw,roadX,roadY).a)*(127./115.);
+   float high=max(0.,1.-2.*textureGrad(trailRelief,roadUV-vec2(.85,2.15)/geometry[8].zw,roadX,roadY).${lean?'r':'a'})*(127./115.);
    road.rgb*=1.-.34*max(0.,high-height);
   }
  }
@@ -2594,16 +2663,16 @@ void main(){
   vec2 ax=dFdx(layerUV[6]),ay=dFdy(layerUV[6]);
   vec2 px=dFdx(layerUV[7]),py=dFdy(layerUV[7]);
   vec2 dx=dFdx(layerUV[8]),dy=dFdy(layerUV[8]);
-  if(aspen.a>.002){
+  if(!lite&&aspen.a>.002){
    aMap=textureGrad(aspenRelief,layerUV[6],ax,ay);
    aMat=textureGrad(materials,vec3(layerUV[6],0.),ax,ay).rg;
   }
-  if(pine.a>.002){
+  if(!lite&&pine.a>.002){
    if(onTree){px=tx;py=ty;}
    pMap=textureGrad(pineRelief,pineSample,px,py);
    pMat=textureGrad(materials,vec3(pineSample,1.),px,py).rg;
   }
-  if(road.a>.002){
+  if(!lite&&road.a>.002){
    roadMap=textureGrad(trailRelief,roadUV,dx,dy)*2.-1.;
    rMat=textureGrad(materials,vec3(roadUV,2.),dx,dy).rg;
    if(grassAlpha>.001){
@@ -2747,7 +2816,7 @@ function program(gl,rim,pieces){
   const target=bind(unit),levels=rolling?(unit===10||unit===11?6:7):1+Math.floor(Math.log2(Math.max(w,h)));
   gl.texParameteri(target,gl.TEXTURE_MAX_LEVEL,levels-1);
   if(depth)gl.texStorage3D(target,levels,unit===13?gl.RG8:gl.RGBA8,w,h,depth);
-  else gl.texStorage2D(target,levels,gl.RGBA8,w,h);
+  else gl.texStorage2D(target,levels,lean&&unit===12?gl.R8:gl.RGBA8,w,h);
   gl.texParameteri(target,gl.TEXTURE_WRAP_S,rolling?gl.REPEAT:unit===9?gl.CLAMP_TO_EDGE:gl.MIRRORED_REPEAT);
   gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
@@ -2782,7 +2851,8 @@ function program(gl,rim,pieces){
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
  gl.uniform4fv(loc('mistLayout[0]'),sheetsOfMist.flatMap(b=>b.slice(0,4)));
  gl.uniform2fv(loc('mistDepth'),sheetsOfMist.map(b=>b[4]));
- allocate(14,'meadow',384*layout[13][2],layout[13][1],4,true);
+ allocate(14,'meadow',384*layout[13][2],layout[13][1],lean?2:4,true);
+ if(lean)gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
  // The old pine bank uses the bottom 760/1216 of each texture.
  // Its empty upper 3/8 stores the climbable pine in two overlapping
  // halves. Keep this region fixed when the scenery columns roll past.
@@ -2800,10 +2870,12 @@ function program(gl,rim,pieces){
  }
  const bark=packTree(3456,Math.floor(pineH*3/8),false);
  bind(7);gl.texSubImage2D(plane,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,bark);bark.width=1;
+ if(!lean){
  const maps=relief(7,packTree(2592,Math.floor(reliefH*3/8),true),0,1152,264);
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
  bind(11);gl.texSubImage2D(plane,0,0,0,maps.w,maps.h,gl.RGBA,gl.UNSIGNED_BYTE,maps.normal);
  bind(13);gl.texSubImage3D(array,0,0,0,1,1152,264,1,gl.RG,gl.UNSIGNED_BYTE,maps.material);
+ }
  pieces.trunk.width=1;for(const limb of pieces.limbs)if(limb)limb.width=1;
  // Only startup generates complete mip pyramids. During movement the worker
  // supplies the levels for the incoming column, including both atlas slices.
@@ -2814,7 +2886,7 @@ function program(gl,rim,pieces){
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
   function strip(unit,w,h,base,chain,z){
    if(!chain)dirty.add(unit);
-   const stride=unit===13?2:4;
+   const stride=unit===13?2:lean&&unit===12?1:4;
    for(let level=0;level<(chain?chain.length:1);level++){
     const bytes=chain?chain[level]:base;
     const first=i===7?Math.floor(h*3/8):0;
@@ -2828,12 +2900,12 @@ function program(gl,rim,pieces){
   }
   if(i>=13){
    strip(14,384,h,color,maps?.color,i-13);
-   strip(14,384,h,normal,maps?.normal,i-11);
+   if(normal)strip(14,384,h,normal,maps?.normal,i-11);
   }else{
    strip(i,384,h,color,maps?.color);
    if(normal){
     strip(i+4,nw,nh,normal,maps?.normal);
-    strip(13,1152/count,704,material,maps?.material,i-6);
+    if(material)strip(13,1152/count,704,material,maps?.material,i-6);
    }
   }
   let index=0;
@@ -2844,9 +2916,9 @@ function program(gl,rim,pieces){
     const {unit,w,y,z,level,bytes,height,size}=chunks[index];
     if(maps&&size>budget)break;
     if(unit!==last){target=bind(unit);last=unit}
-    const format=unit===13?gl.RG:gl.RGBA;
+    const format=unit===13?gl.RG:lean&&unit===12?gl.RED:gl.RGBA;
     if(target===array)gl.texSubImage3D(array,level,s*w,y,z,w,height,1,format,gl.UNSIGNED_BYTE,bytes,y*w*(unit===13?2:4));
-    else gl.texSubImage2D(plane,level,s*w,y,w,height,gl.RGBA,gl.UNSIGNED_BYTE,bytes,y*w*4);
+    else gl.texSubImage2D(plane,level,s*w,y,w,height,format,gl.UNSIGNED_BYTE,bytes,y*w*(format===gl.RED?1:4));
     index++;budget-=size;
    }
    return index===chunks.length;
@@ -2923,7 +2995,7 @@ async function enter(){
    else{origin=null;liftGoal=0;target=pan=0}
   };
   xr.onsqueeze=e=>{
-   if(e.inputSource.handedness==='right'){reliefOn=!reliefOn;syncNormal()}
+   if(!lean&&e.inputSource.handedness==='right'){reliefOn=!reliefOn;syncNormal()}
   };
   space.onreset=()=>origin=null;
   function draw(t,frame){
