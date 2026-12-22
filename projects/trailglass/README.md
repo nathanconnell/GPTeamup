@@ -12,11 +12,21 @@ The first and third stretches start empty. Stretch 002 reuses selected art, port
 
 ## Placing and drawing
 
-- **Quest** — Point and hold the trigger to drag an asset or draw. Pan with the thumbstick. Squeeze the grip to recenter. The Layer button opens the depth picker. Exit VR returns to the same level.
+- **Quest** — Point and hold the trigger to drag an asset or draw. While holding an asset, push the thumbstick up to send it farther away or pull down to bring it closer. Push lightly for fine adjustments. Release the trigger in the frame to commit. With the trigger released, pan left or right with the thumbstick. Squeeze the grip to recenter.
 - **Desktop** — V selects, H pans, A annotates and R requests art. Use the wheel or arrow keys to pan, [ and ] to switch stretches and 0 to recenter. Ctrl+Z undoes a change and Ctrl+Shift+Z redoes it.
-- **Layer** — With nothing selected, choose a depth for the next drop. Auto uses the original asset depth. Select a placed object in the frame or Placements list, then change its layer to move that copy while keeping its center in view. Select a landscape in Placements before dragging it. The broad scenery bands line up automatically on first drop.
+- **Depth** — Roll the mouse wheel during a drag to move an object in depth. Hold Shift for fine adjustments. Open the depth control to enter a distance or choose a named layer. This changes the selected object, or sets the depth for the next drop if nothing is selected. Auto follows the asset’s default layer in this stretch. Select a landscape in Placements before dragging it. The broad scenery bands line up automatically on first drop.
 - **Annotate** — Pick a depth and draw a correction. Selecting an object before Annotate starts the pen on that object's layer. While drawing, only ink on the current layer is shown. Return to Select to see every layer together. Hide ink temporarily hides all current marks. Clear layer removes only ordinary notes on the chosen layer of the current stretch.
 - **Shared screens** — Choose a pair under Overlaps. Tap either numbered ruler in Select mode to switch the active box in place. Gold identifies the editing owner. Props from either stretch are selectable. Release a drag outside the frame to cancel.
+
+## Distances and named layers
+
+An object can sit anywhere from 0.04 to 200 meters behind the frame. The distance readout also shows its scroll rate. The reference eye is 1.5 m in front of the glass. For a distance `z` behind it, horizontal travel relative to the path is `1.98 / (1.5 + z)`. At the default distances, the trail moves at 1×, the sky at 0.012× and the nearest layer at 1.222×. The ruler stays at the 0.48 m reference plane.
+
+Open **Depth** on the VR table or click the depth dropdown under the frame. Layers appear in one vertical list, farthest first. Scroll longer lists with the stick or arrows in VR. Select a row to link an object to that layer. Adjusting its distance with the stick, wheel or **Free distance** unlinks just that copy. Choosing a row links it again.
+
+Use **Edit** in VR, the pencil in the browser or a double-click on the desktop row to rename a layer or change its distance. Linked objects in this stretch follow a distance change together. Free objects and existing annotations keep their distances. **Add layer** creates another shortcut. Each name and distance must be unique within the stretch. Select the saved row to use it.
+
+At the last stretch, **+ New** appends a blank stretch with a copy of the preceding names and distances. Edits to either list stay local. A drag with depth adjustment, a layer edit or a new stretch each take one Undo.
 
 ## Temporary annotations
 

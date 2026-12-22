@@ -278,6 +278,60 @@ dialog .row{gap:6px;justify-content:flex-end;margin-top:15px}
 @media(max-width:1320px){.toolName{display:none}.toolbar .sep{display:none}}
 @media(max-width:1050px){#depthTitle{display:none}}
 @media(max-width:580px){.toolbar{justify-content:space-between}#depth{max-width:138px}#requests{font-size:12px}.toolbar .push{margin-left:0}}
+#depth{max-width:185px;border:1px solid #445158;background:#111a1f;font-size:13px;gap:8px;color:var(--ink)}
+#depthValue{overflow:hidden;text-overflow:ellipsis;min-width:0}
+#depth::after{content:'';border-bottom:1.5px solid var(--gold);border-right:1.5px solid var(--gold);width:6px;height:6px;transform:rotate(45deg);margin:-4px 2px 0;flex:none}
+#depth:hover{border-color:var(--gold)}
+#append{color:var(--gold);font-size:13px;padding:0 8px}
+#append:not([hidden]) ~ button{display:none}
+#depthPicker{padding:16px 19px;width:min(434px,95vw);max-height:94vh;max-height:94dvh;overflow:auto;overscroll-behavior:contain;border-radius:14px;box-shadow:0 22px 80px #000a}
+#depthPicker[open],#depthChoices{display:flex;flex-direction:column;min-height:0}
+#depthPicker button{font-size:13px;padding:0 10px;min-height:31px}
+.depthHeader,.presetHeading,.distanceLine,.rangeEnds,.distanceFoot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.depthHeader{margin-bottom:11px}
+#depthPicker h2{font-size:19px}
+#depthPicker #closeDepth{font-size:22px;min-width:30px;padding:0}
+.distanceField{padding:11px 13px 8px;border-radius:10px;background:#101a1f;border:1px solid #314049}
+.distanceLine label{font-weight:550;font-size:14px;margin-right:auto}
+#depthPicker input:not([type=range]){font-size:14px;min-height:34px;border-radius:6px;border:1px solid #47565d;background:#1b282f;color:#f0f4f4;padding:5px 9px;min-width:0}
+#depthPicker input:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.meterInput{position:relative}
+#depthPicker #freeMeters{width:112px;padding-right:25px;font-variant-numeric:tabular-nums;appearance:textfield}
+#freeMeters::-webkit-inner-spin-button{appearance:none}
+.meterInput span{position:absolute;right:9px;top:6px;color:var(--muted);pointer-events:none}
+#freeSlider{width:100%;margin:11px 0 1px;accent-color:var(--gold);cursor:pointer}
+.rangeEnds,.distanceHead,.distanceFoot{font-size:12px;color:var(--muted)}
+#scrollRate{font-variant-numeric:tabular-nums;color:var(--mint)}
+.presetHeading{margin:10px 0 4px}
+.presetHeading strong{font-size:15px;font-weight:600}
+#depthPicker #newLayer{color:var(--gold);gap:3px;padding:0 6px}
+#newLayer svg{width:16px}
+#namedDepths{overflow:auto;min-height:100px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#59656b #151d23}
+.distanceHead,.presetRow{display:grid;grid-template-columns:minmax(0,1fr) 82px 68px 40px;text-align:right;font-variant-numeric:tabular-nums;align-items:center}
+.distanceHead{border-bottom:1px solid var(--line);padding-bottom:5px}
+.distanceHead span:first-child{text-align:left;padding-left:9px}
+.distanceHead span:not(:first-child){padding-right:9px}
+.presetRow{border-radius:5px}
+.presetRow:nth-child(even){background:#1b252b}
+.presetRow.fresh{box-shadow:inset 3px 0 var(--mint)}
+#depthPicker .useLayer{grid-column:1/4;display:grid;grid-template-columns:minmax(0,1fr) 82px 68px;gap:0;text-align:right;border-radius:5px;min-height:clamp(28px,3.5vh,35px);padding:0;color:#edf2f3}
+#depthPicker .useLayer.active{color:var(--gold)}
+.useLayer span{padding-right:9px;overflow:hidden;text-overflow:ellipsis}
+.useLayer span:first-child{text-align:left;padding-left:9px}
+.useLayer span:last-child{font-size:12px;color:#adbec4}
+#depthPicker .editPreset{color:var(--muted);min-height:26px;padding:0 6px}
+.editPreset svg{width:15px;height:15px}
+.distanceFoot{border-top:1px solid var(--line);padding-left:9px;padding-top:4px}
+#depthPicker #autoDepth{border:1px solid #45535a;min-width:64px}
+#depthPicker .depthHelp{margin:8px 2px 0;font-size:12px;color:var(--muted)}
+#presetEditor h3{font-size:16px;margin:4px 0 14px}
+#presetEditor label{display:block;margin:12px 0 6px;color:#cfdbdf;font-size:13px}
+#presetEditor input{width:100%}
+#presetEditor p{font-size:13px;margin:14px 0 9px}
+#depthError{color:#ffb399;font-size:13px;margin-top:7px}
+@media(max-width:580px){#depth{max-width:145px}#depthPicker{padding:12px}.distanceLine label{font-size:13px}#depthPicker #freeMeters{width:89px}}
+@media(max-height:620px){#depthPicker .depthHelp{display:none}.distanceField{padding:6px 9px}.depthHeader{margin-bottom:6px}.presetHeading{margin:4px 0}}
+
 </style>
 </head>
 <body>
@@ -298,7 +352,7 @@ dialog .row{gap:6px;justify-content:flex-end;margin-top:15px}
 <button data-mode="draw" data-icon="pen" title="Annotate (A)" aria-label="Annotate"><span class="toolName">Annotate</span></button>
 <button data-mode="request" data-icon="plus" title="Request art (R) · draw an outline and describe the new asset" aria-label="Request art">Request art</button>
 </div>
-<label id="depthField"><span id="depthTitle">Place on</span><select id="depth" aria-label="Depth layer"></select></label>
+<div id="depthField"><span id="depthTitle">Depth</span><button id="depth" aria-label="Depth layer" aria-haspopup="dialog"><span id="depthValue">Auto</span></button></div>
 <div id="inks" class="swatches" hidden></div>
 <button id="visibility" title="Toggle drawing visibility" hidden>Hide ink</button>
 <button id="requests" title="Review artwork requests for this stretch">Requests (0)</button>
@@ -309,7 +363,7 @@ dialog .row{gap:6px;justify-content:flex-end;margin-top:15px}
 <div id="fill" hidden><span id="fillLabel"></span><button id="stopFill">Cancel</button></div>
 </section>
 <aside aria-label="Stretch inspector"><div id="inspector">
-<div id="info"><div class="title"><button id="prev" class="icon" aria-label="Previous stretch" data-icon="left"></button><h2 id="current"></h2><button id="next" class="icon" aria-label="Next stretch" data-icon="right"></button></div>
+<div id="info"><div class="title"><button id="prev" class="icon" aria-label="Previous stretch" data-icon="left"></button><h2 id="current"></h2><button id="append" data-icon="plus" title="Append a blank stretch with these layer names and distances" aria-label="Add stretch" hidden>New</button><button id="next" class="icon" aria-label="Next stretch" data-icon="right"></button></div>
 <div class="usage"><span>Unique assets</span><b id="count"></b></div><div class="meter"><i id="countBar"></i></div>
 <div class="usage"><span>Textures</span><b id="size"></b></div><div class="meter"><i id="bytesBar"></i></div></div>
 <div id="layers"><div class="caption" data-icon="layers"><h3>Placements</h3><span id="placementCount"></span></div><div id="layerList"></div>
@@ -320,6 +374,35 @@ dialog .row{gap:6px;justify-content:flex-end;margin-top:15px}
 <section class="shelf" aria-label="Asset library">
 <div class="library"><button id="boxTab">Box</button><button id="catalogTab">Catalog</button><button id="addArt">Import art</button><input type="file" multiple hidden id="artFile" accept="image/png,image/jpeg,image/webp"><div class="filters" id="filters"></div><div class="pager"><span id="shelfInfo"></span><button id="back" class="icon" data-icon="left" aria-label="Previous assets"></button><button id="forward" class="icon" data-icon="right" aria-label="Next assets"></button></div></div>
 <div id="assets"></div></section></main>
+<dialog id="depthPicker" aria-labelledby="depthHeading">
+  <div class="depthHeader"><h2 id="depthHeading">Depth</h2><button id="closeDepth" aria-label="Close depth controls">×</button></div>
+  <section id="depthChoices">
+    <div class="distanceField">
+      <div class="distanceLine">
+        <label for="freeMeters">Free distance</label>
+        <div class="meterInput"><input id="freeMeters" type="number" inputmode="decimal" min=".04" max="200" step="any" aria-label="Free distance in meters"><span>m</span></div>
+        <button id="applyDepth" class="active">Apply</button>
+      </div>
+      <input id="freeSlider" type="range" min="0" max="10000" step="1" aria-label="Adjust free distance">
+      <div class="rangeEnds"><span>Near</span><output id="scrollRate"></output><span>Far</span></div>
+    </div>
+    <div class="presetHeading"><strong>Named layers</strong><button id="newLayer" data-icon="plus">Add layer</button></div>
+    <div class="distanceHead" aria-hidden="true"><span>Farthest</span><span>Meters</span><span>Scroll</span><span></span></div>
+    <div id="namedDepths" aria-label="Layers from farthest to nearest"></div>
+    <div class="distanceFoot"><span>Nearest</span><button id="autoDepth" title="Follow the artwork’s default layer">Auto</button></div>
+    <p class="depthHelp">Drag an object and roll the wheel to change depth. Hold Shift for fine adjustments.</p>
+  </section>
+  <section id="presetEditor" hidden>
+    <h3 id="presetHeading">Add layer</h3>
+    <label for="presetName">Name in this stretch</label>
+    <input id="presetName" maxlength="40" type="text" autocomplete="off" placeholder="Layer name">
+    <label for="presetMeters">Distance behind the frame in meters</label>
+    <input id="presetMeters" type="number" min=".04" max="200" inputmode="decimal" step="any" placeholder="0.04 – 200">
+    <p id="presetInfo"></p>
+    <div class="row"><button id="backDepth">Cancel</button><button class="active" id="saveDepth">Save layer</button></div>
+  </section>
+  <div id="depthError" role="alert" hidden></div>
+</dialog>
 <dialog id="composer" aria-labelledby="artHeading">
 <h2 id="artHeading">Request new artwork</h2><p id="where"></p>
 <textarea id="prompt" rows="4" maxlength="2048" aria-label="Artwork description" placeholder="What belongs inside this outline? Describe the shape, colors and details."></textarea>
@@ -345,7 +428,7 @@ function createModel(catalog, starter, onChange = () => {}) {
   const inRange = (x, lo, hi) => Number.isFinite(x) && x >= lo && x <= hi;
   const pointOK = (x, y, legacy) => inRange(y, -500, 950)
     && (legacy ? inRange(x, -500, 1500) : inRange(x, 0, layout.width));
-  let nextId = 1, nextStroke = 1;
+  let nextId = 1, nextStroke = 1, nextLayer = 1;
   function requireValid(condition, error) {
     if (!condition) throw new Error(error);
   }
@@ -353,6 +436,31 @@ function createModel(catalog, starter, onChange = () => {}) {
     requireValid(inRange(layer, .04, 200), 'Choose a layer from 0.04 to 200 meters.');
     return layer;
   }
+  // Immutable presets can be inherited by reference. Editing always replaces
+  // just that stretch's list, so the predecessor and successors stay independent.
+  function namedLayers(rows) {
+    requireValid(Array.isArray(rows), 'The stretch needs a list of named layers.');
+    const ids = new Set(), names = new Set(), depths = new Set();
+    const result = rows.map(row => {
+      const id = row?.id, name = typeof row?.name === 'string' ? row.name.trim() : '';
+      requireValid(validId(id) && !ids.has(id), 'Each layer needs a unique ID.');
+      requireValid(name.length >= 1 && name.length <= 40 && !/[\x00-\x1f\x7f]/.test(name),
+        'Use a layer name of 1 to 40 characters.');
+      const key = name.toLowerCase(), depth = checkLayer(row.depth);
+      requireValid(!names.has(key), 'This stretch already has a layer with that name.');
+      requireValid(!depths.has(depth), 'This stretch already has a layer at that distance.');
+      ids.add(id); names.add(key); depths.add(depth);
+      return freeze({ id, name, depth });
+    });
+    return freeze(result.sort((a,b) => b.depth - a.depth));
+  }
+  const defaultLayers = namedLayers([
+    ['sky','Sky',160], ['valley','Valley',4.5], ['grove','Grove',1.86],
+    ['spruce','Spruce',1.11], ['aspen','Aspen',.93], ['tall-pine','Tall pine',.78],
+    ['near-pine','Near pine',.71], ['trail','Trail',.48], ['poppies','Poppies',.36],
+    ['lupines','Lupines',.34], ['daisies','Daisies',.33], ['grass','Grass',.27],
+    ['young-fir','Young fir',.25], ['ferns','Ferns',.24], ['near-edge','Near edge',.12]
+  ].map(([id,name,depth]) => ({id,name,depth})));
   function register(asset) {
     requireValid(validId(asset?.id), 'An asset needs a valid ID.');
     const { id, width, height, kind } = asset;
@@ -372,18 +480,30 @@ function createModel(catalog, starter, onChange = () => {}) {
     requireValid(textures.has(id), 'This asset is missing from the Trailglass catalog.');
     return textures.get(id);
   }
-  function item({ id, asset, x, y, scale = 1, layer, offset = 0 } = {}, legacy = false) {
+  function item({ id, asset, x, y, scale = 1, layer, offset = 0, layerId }, layers, legacy = false, migrate = false) {
     requireValid(validId(id), 'A placement needs a valid ID.');
     const metadata = texture(asset);
     requireValid(pointOK(x, y, legacy), 'Place the asset inside the stretch.');
     requireValid(inRange(scale, .25, 3), 'Scale must be between 25% and 300%.');
     requireValid(inRange(offset, -10000, 10000), 'Layer offset is out of range.');
+    // Older files stored only a number. After migration even a free placement
+    // at exactly a preset's distance stays free until deliberately linked.
+    if (migrate && layerId === undefined)
+      layerId = layers.find(p => p.depth === (layer === undefined ? metadata.depth : layer))?.id;
+    if (layerId != null) {
+      const preset = layers.find(p => p.id === layerId);
+      requireValid(preset && (layer === undefined || preset.depth === layer),
+        'The named layer and placement distance must agree.');
+      layer = preset.depth;
+    }
     layer = checkLayer(layer === undefined ? metadata.depth : layer);
     if (legacy) {
       x = layout.center + (x - 500) * metadata.legacyScale;
       requireValid(pointOK(x, y, false), 'A migrated placement is outside the stretch.');
     }
-    return freeze({ id, asset, x, y, scale, layer, offset });
+    const result = { id, asset, x, y, scale, layer, offset };
+    if (layerId != null) result.layerId = layerId;
+    return freeze(result);
   }
   function ink(stroke, id, legacy = false) {
     requireValid(validId(id), 'A drawing needs a valid ID.');
@@ -429,7 +549,7 @@ function createModel(catalog, starter, onChange = () => {}) {
   }
   const boxFrom = items => [...new Set(items.map(o => o.asset))];
   const withAsset = (s, id) => s.box.includes(id) ? s.box : [...s.box, id];
-  function stretch(id, items, strokes, box) {
+  function stretch(id, items, strokes, box, layers = defaultLayers) {
     requireValid(items.length <= limits.placements, 'Stretch ' + id + ' can hold up to ' + limits.placements + ' placements.');
     requireValid(Array.isArray(box), 'Stretch ' + id + ' is missing its asset box.');
     requireValid(box.length <= limits.assets, 'Stretch ' + id + ' can hold up to ' + limits.assets + ' distinct assets.');
@@ -437,9 +557,9 @@ function createModel(catalog, starter, onChange = () => {}) {
     requireValid(ids.size === box.length, 'A stretch box must have unique assets.');
     requireValid(items.every(o => ids.has(o.asset)), 'A placement is missing from its stretch box.');
     requireValid(summarize(box, items.length).bytes <= limits.bytes, 'Stretch ' + id + ' exceeds its 32 MiB texture budget.');
-    return freeze({ id, box: freeze(box), items: freeze(items), strokes: freeze(strokes) });
+    return freeze({ id, box: freeze(box), items: freeze(items), strokes: freeze(strokes), layers });
   }
-  const initial = starter.map(o => item({ ...o, id: 'item-' + nextId++ }, true));
+  const initial = starter.map(o => item({ ...o, id: 'item-' + nextId++ }, defaultLayers, true, true));
   let stretches = freeze([
     stretch('001', [], [], []),
     stretch('002', initial, [], boxFrom(initial)),
@@ -459,8 +579,12 @@ function createModel(catalog, starter, onChange = () => {}) {
     const next = stretches.slice();
     for (const [i, change] of changes) {
       const s = at(i);
-      next[i] = stretch(s.id, change.items ?? s.items, change.strokes ?? s.strokes, change.box ?? s.box);
+      next[i] = stretch(s.id, change.items ?? s.items, change.strokes ?? s.strokes, change.box ?? s.box,
+        change.layers ?? s.layers);
     }
+    publish(next);
+  }
+  function publish(next) {
     if (past.length >= 64) past.shift();
     past.push(stretches);
     future.length = 0;
@@ -483,17 +607,22 @@ function createModel(catalog, starter, onChange = () => {}) {
     const placementLimit = legacy ? 32 : limits.placements;
     requireValid(inRange(doc.stretches.length, 1, 10000), 'A level must contain 1 to 10,000 stretches.');
     const seen = new Set(), ids = new Set(), strokeIds = new Set();
-    let serial = 1, strokeSerial = 1;
+    let serial = 1, strokeSerial = 1, layerSerial = 1;
     const next = doc.stretches.map(s => {
       requireValid(s && validId(s.id) && !seen.has(s.id), 'Stretch IDs must be unique.');
       seen.add(s.id);
       requireValid(Array.isArray(s.items) && Array.isArray(s.strokes), 'A stretch is missing placements or drawings.');
       requireValid(s.items.length <= placementLimit, 'A stretch contains more than ' + placementLimit + ' placements.');
+      const migrate = s.layers === undefined;
+      const layers = migrate ? defaultLayers : namedLayers(s.layers);
+      if (!migrate) for (const p of layers) {
+        if (/^layer-\d{1,12}$/.test(p.id)) layerSerial = Math.max(layerSerial, 1 + Number(p.id.slice(6)));
+      }
       const items = s.items.map(o => {
         requireValid(o && validId(o.id) && !ids.has(o.id), 'Each placement needs a unique ID.');
         ids.add(o.id);
         if (/^item-\d{1,12}$/.test(o.id)) serial = Math.max(serial, 1 + Number(o.id.slice(5)));
-        return item(o, legacy);
+        return item(o, layers, legacy, migrate);
       });
       const strokes = s.strokes.map(stroke => {
         const id = doc.version < 3 ? 'stroke-' + strokeSerial++ : stroke?.id;
@@ -502,15 +631,16 @@ function createModel(catalog, starter, onChange = () => {}) {
         if (/^stroke-\d{1,12}$/.test(id)) strokeSerial = Math.max(strokeSerial, 1 + Number(id.slice(7)));
         return ink(stroke, id, legacy);
       });
-      return stretch(s.id, items, strokes, doc.version < 3 ? boxFrom(items) : s.box);
+      return stretch(s.id, items, strokes, doc.version < 3 ? boxFrom(items) : s.box, layers);
     });
     stretches = freeze(next);
     nextId = serial;
     nextStroke = strokeSerial;
+    nextLayer = layerSerial;
     past.length = future.length = 0;
     onChange();
   }
-  function place(i, asset, x, y, scale = 1, layer, offset, requestId) {
+  function place(i, asset, x, y, scale = 1, layer, offset, layerId, requestId) {
     const s = at(i);
     let strokes = s.strokes;
     if (requestId !== undefined) {
@@ -519,12 +649,16 @@ function createModel(catalog, starter, onChange = () => {}) {
       if (layer === undefined) layer = pending.layer;
       strokes = strokes.filter(o => o !== pending);
     }
-    const o = item({ id: 'item-' + nextId++, asset, x, y, scale, layer, offset });
+    if (layer === undefined && layerId === undefined) {
+      const original = defaultLayers.find(p => p.depth === texture(asset).depth);
+      layerId = original && s.layers.find(p => p.id === original.id)?.id;
+    }
+    const o = item({ id: 'item-' + nextId++, asset, x, y, scale, layer, offset, layerId }, s.layers);
     commit([i, { items: [...s.items, o], box: withAsset(s, asset), strokes }]);
     return o.id;
   }
   return {
-    limits, layout, register,
+    limits, layout, register, defaultLayers,
     available(id) { return textures.has(id); },
     get stretches() { return stretches; },
     get canUndo() { return past.length > 0; },
@@ -552,18 +686,54 @@ function createModel(catalog, starter, onChange = () => {}) {
       requireValid(!s.items.some(o => o.asset === id), 'Remove all placements of this asset from the stretch first.');
       if (s.box.includes(id)) commit([i, { box: s.box.filter(a => a !== id) }]);
     },
-    place,
+    appendStretch() {
+      const i = stretches.length, previous = stretches[i - 1];
+      requireValid(i < 10000, 'A level can hold up to 10,000 stretches.');
+      const ids = new Set(stretches.map(s => s.id));
+      let serial = /^\d{1,10}$/.test(previous.id) ? Number(previous.id) + 1 : i + 1;
+      let id;
+      do { id = String(serial++).padStart(3, '0'); } while (ids.has(id));
+      publish([...stretches, stretch(id, [], [], [], previous.layers)]);
+      return i;
+    },
+    addLayer(i, name, depth) {
+      const s = at(i), id = 'layer-' + nextLayer;
+      const layers = namedLayers([...s.layers, {id, name, depth}]);
+      nextLayer++;
+      commit([i, { layers }]);
+      return id;
+    },
+    editLayer(i, id, name, depth, remap) {
+      const s = at(i), old = s.layers.find(p => p.id === id);
+      requireValid(old, 'Choose a named layer in this stretch.');
+      const layers = namedLayers(s.layers.map(p => p.id === id ? {id, name, depth} : p));
+      if (old.depth === depth && old.name === name.trim()) return id;
+      const items = old.depth === depth ? s.items : s.items.map(o => {
+        if (o.layerId !== id) return o;
+        const {y, offset} = remap ? remap(o, depth) : o;
+        return item({ ...o, layer: depth, y, offset }, layers);
+      });
+      commit([i, { layers, items }]);
+      return id;
+    },
+    place(i, asset, x, y, scale, layer, offset, layerId) {
+      return place(i, asset, x, y, scale, layer, offset, layerId);
+    },
     fulfill(i, strokeId, asset, x, y, scale, layer, offset) {
       requireValid(validId(strokeId), 'Select an asset request in this stretch.');
-      return place(i, asset, x, y, scale, layer, offset, strokeId);
+      return place(i, asset, x, y, scale, layer, offset, null, strokeId);
     },
-    move(id, i, x, y, scale, layer, offset) {
+    move(id, i, x, y, scale, layer, offset, layerId) {
       const target = at(i), j = locate(id), source = at(j);
       const old = source.items.find(o => o.id === id);
+      if (layer === undefined && layerId == null) layer = old.layer;
+      if (layerId === undefined && target.layers.some(p => p.id === old.layerId && p.depth === layer))
+        layerId = old.layerId;
       const moved = item({ ...old, x, y, scale: scale === undefined ? old.scale : scale,
-        layer: layer === undefined ? old.layer : layer, offset: offset === undefined ? old.offset : offset });
+        layer, layerId, offset: offset === undefined ? old.offset : offset }, target.layers);
       if (j === i) {
-        if (x !== old.x || y !== old.y || moved.scale !== old.scale || moved.layer !== old.layer || moved.offset !== old.offset)
+        if (x !== old.x || y !== old.y || moved.scale !== old.scale || moved.layer !== old.layer ||
+            moved.offset !== old.offset || moved.layerId !== old.layerId)
           commit([i, { items: source.items.map(o => o.id === id ? moved : o) }]);
       } else {
         commit([j, { items: source.items.filter(o => o.id !== id) }],
@@ -894,7 +1064,7 @@ function installXR(api) {
           const diff=add(xyz(pose.transform.position),desk.head,-1);
           api.head?.(dot(diff,desk.right),diff[1],dot(diff,desk.forward));
           const rays=[];
-          let stick=0;
+          let stick=0, vertical=0, grabAxis=0;
           if (xr.visibilityState==='visible') {
             for (const source of xr.inputSources) {
               const ray=aim(sample,space,source,desk);
@@ -902,7 +1072,13 @@ function installXR(api) {
               const axes=source.gamepad?.axes;
               const value=axes?.[2]??axes?.[0]??0;
               if (Math.abs(value)>Math.abs(stick)) stick=value;
+              const y=axes?.[3]??axes?.[1]??0;
+              if (Math.abs(y)>Math.abs(vertical)) vertical=y;
+              if (source===held) grabAxis=y;
             }
+            // Prefer the holding controller. The other stick also works for
+            // two-handed editing when the holding thumb is resting.
+            api.vertical?.(Math.abs(grabAxis)>.16?grabAxis:vertical,dt,!!held);
             if (!held && Math.abs(stick)>.16)
               api.pan(Math.sign(stick)*(Math.abs(stick)-.16)/.84*400*dt);
             // A trigger owns the drag until release, including the gap between surfaces.
@@ -1592,12 +1768,13 @@ function shelfVR({control,thumb,label,g,soft,gold,light}) {
   });
 }
 
-// A layer is a distance behind the glass in meters. Project the same point
-// on two planes when changing depth, retaining its visible center.
-const layerNames = new Map([[0,'Auto'],[.12,'Near edge'],[.24,'Ferns'],[.25,'Young fir'],[.27,'Grass'],
-  [.33,'Daisies'],[.34,'Lupines'],[.36,'Poppies'],[.48,'Trail'],[.71,'Near pine'],[.78,'Tall pine'],
-  [.93,'Aspen'],[1.11,'Spruce'],[1.86,'Grove'],[4.5,'Valley'],[160,'Sky']]);
-let activeDepth=0, layerMenu=false;
+// A named layer is a shortcut to a distance. Free depths intentionally have
+// no layerId even when the number happens to equal a named distance.
+let activeDepth=0, activeLayerId=null, layerMenu=false, layerScrollTime=0;
+const layerAt=(id,i=focus)=>id?model.stretches[i]?.layers.find(v=>v.id===id):null;
+const matchingId=(i,z,id)=>layerAt(id,i)?.depth===z?id:null;
+function formatDepth(z){return String(Number(z.toFixed(5)));}
+function rateText(z){return Number(travel(z).toFixed(3))+'×';}
 // Optional render parts are internal to a cutout. Both rectangles are
 // normalized, one in the source texture and one in the parent's bounds.
 // Keep the parent's scrolling anchor. Only stereo and head movement should
@@ -1615,51 +1792,119 @@ function projectAssetPart(o,parent,part,eye,eyeLift){
   };
   return {b,depth:z,uv:part.uv};
 }
-function layerLabel(z) {
-  return z ? (layerNames.get(z) || 'Layer')+' · '+z+' m' : 'Auto';
+function layerLabel(z,id=undefined){
+  if(!z)return 'Auto';
+  const named=id===undefined?stretch().layers.find(v=>v.depth===z):layerAt(id);
+  return (named?.depth===z?named.name:'Free')+' · '+formatDepth(z)+' m';
 }
-function layerValue(){return picked()?.layer ?? (isDrawing() ? activeDepth||pathDepth : activeDepth);}
+function originalDepth(a,i=focus){
+  const base=model.defaultLayers.find(v=>v.depth===a.depth);
+  const layer=layerAt(base?.id,i);
+  return {depth:layer?.depth??a.depth,id:layer?.id??null};
+}
+function rememberDepth(z,id=null){
+  activeDepth=z;activeLayerId=id??null;
+}
+function syncDepthChoice(){
+  if(activeLayerId){
+    const v=layerAt(activeLayerId);
+    rememberDepth(v?.depth||0,v?.id);
+  }
+}
+const drawingDepth=()=>activeDepth||layerAt('trail')?.depth||pathDepth;
+function layerValue(){return picked()?.layer ?? (isDrawing()?drawingDepth():activeDepth);}
 function isDrawing(){return mode==='draw'||mode==='request';}
-function changeLayer(z) {
-  const o=picked(), old=activeDepth;
-  layerMenu=false;
-  activeDepth=z;
-  try {
-    if(o) {
-      const layer=z||byId.get(o.asset).depth, b=box(o,focus,head);
-      const t=plane(focus,layer), next=box({...o,layer,offset:0},focus,head,false);
-      const offset=(b.x-next.x+(b.w-next.w)/2)/t.k;
-      const y=(b.y+b.h/2-t.y)/t.k;
-      if(o.layer!==layer)model.move(o.id,focus,o.x,y,o.scale,layer,offset);
-    }
-  }catch(e){activeDepth=old;notifyEditor(e.message);}
+function currentLayerId(){
+  const o=picked();
+  return o?o.layerId??null:(!activeDepth&&isDrawing()?'trail':activeLayerId);
+}
+function placementDepth(a,i=focus){
+  if(!activeDepth)return originalDepth(a,i);
+  return {depth:activeDepth,id:matchingId(i,activeDepth,activeLayerId)};
+}
+// Plane changes keep the visible center still, including during a zoom or a
+// head tilt. Repeating scenery has equivalent positions one period apart.
+function remapDepth(o,layer,i=focus){
+  if(o.layer===layer)return {offset:o.offset,y:o.y};
+  const b=box(o,i,head), t=plane(i,layer);
+  const next=box({...o,layer,offset:0},i,head,false);
+  let offset=(b.x-next.x+(b.w-next.w)/2)/t.k;
+  const a=byId.get(o.asset);
+  if(a.kind==='scenery'&&Math.abs(offset)>9000){
+    const period=a.w*o.scale*(a.id==='alpine-sunset'?2:1);
+    offset-=Math.round(offset/period)*period;
+  }
+  return {offset,y:(b.y+b.h/2-t.y)/t.k};
+}
+function changeLayer(z,id=undefined){
+  if(!Number.isFinite(z)||(z!==0&&(z<.04||z>200)))throw Error('Enter a distance from 0.04 to 200 m.');
+  if(id===undefined)id=stretch().layers.find(v=>v.depth===z)?.id??null;
+  if(id&&!matchingId(focus,z,id))throw Error('Choose a layer in this stretch.');
+  const o=picked();
+  if(o){
+    const target=z?{depth:z,id}:originalDepth(byId.get(o.asset));
+    const {offset,y}=remapDepth(o,target.depth);
+    model.move(o.id,focus,o.x,y,o.scale,target.depth,offset,target.id);
+  }
+  rememberDepth(z,id);
+  if(layerMenu)closeLayersVR();
+  if(picked())listPage=Math.max(0,Math.floor(sorted(focus).findIndex(v=>v.id===selected)/4));
   updateUI();sceneDirty();
 }
+function saveNamedLayer(id,name,depth){
+  if(!id)return model.addLayer(focus,name,depth);
+  model.editLayer(focus,id,name,depth,(o,z)=>remapDepth(o,z,focus));
+  return id;
+}
+function addStretch(){
+  const i=model.appendStretch();
+  go(i);
+  notifyEditor('Stretch '+stretch().id+' added with the previous stretch’s layers.');
+}
 function renderLayerMenu(){
-  const field=$('depth'), value=layerValue();
-  if(!layerNames.has(value))layerNames.set(value,'Layer');
-  if(field.children.length!==layerNames.size)field.replaceChildren(...Array.from(layerNames.keys(),z=>{
-    const opt=element('option','',layerLabel(z)); opt.value=z;return opt;
-  }));
-  field.value=String(value);
-  $('depthTitle').textContent=picked()?'Move to':isDrawing()?'Draw on':'Place on';
+  const value=layerValue(),label=layerLabel(value,currentLayerId());
+  $('depthValue').textContent=label;
+  $('depth').title=label+' · Choose or edit a layer, or enter any distance';
+  $('depthTitle').textContent=picked()?'Object depth':isDrawing()?'Pen depth':'Depth';
   $('requests').textContent='Requests ('+pendingArt().length+')';
   $('requests').disabled=!pendingArt().length;
   const target=activeRequest();
   $('fill').hidden=!target;
   if(target)$('fillLabel').textContent='Pick artwork for “'+target.prompt+'” · '+layerLabel(target.layer);
 }
-function layersVR(control,label,gold,soft) {
-  label(picked()?'Move selection to layer':isDrawing()?'Draw on layer':'Place on layer',50,64,34,gold);
-  label('Near the glass',52,140,23,soft);
-  label('Farther away',1070,140,23,soft);
-  // Built-in layer choices are stable, including levels with custom depths.
-  Array.from(layerNames.keys()).slice(0,16).forEach((z,j)=>{
-    const x=50+339*Math.floor(j/4),y=178+j%4*102;
-    control('layer-'+z,x,y,320,84,z?layerLabel(z):'Auto · original depth',()=>changeLayer(z),layerValue()===z);
-  });
-  control('close-layers',1170,35,212,72,'Cancel',()=>{layerMenu=false;redrawTable();});
-  label('The trail and the stretch ruler sit 0.48 m behind the frame.',720,624,24,soft,'center');
+// A slow push near center is for fine adjustments. Full deflection traverses
+// the whole depth range in a few seconds without snapping to presets.
+function adjustGrabDepth(axis,dt){
+  const d=gesture;
+  if(d?.kind!=='asset'||(!d.id&&activeRequest())||!Number.isFinite(axis)||!(dt>0))return;
+  const strength=clamp((Math.abs(axis)-.16)/.84,0,1);
+  if(!strength)return;
+  const rate=Math.sign(axis)*strength*strength;
+  const next=clamp((d.layer+.15)*Math.exp(-1.48*rate*dt)-.15,.04,200);
+  if(next===d.layer)return;
+  d.layer=next;d.layerId=null;d.depthChanged=true;
+  sceneDirty();
+}
+function stickVertical(axis,dt,held){
+  if(layerMenu){
+    if(Math.abs(axis)<.45){layerScrollTime=0;return;}
+    if(!held&&(layerScrollTime-=dt)<=0){
+      scrollLayersVR(Math.sign(axis));layerScrollTime=.19;
+    }
+    return;
+  }
+  if(held)adjustGrabDepth(axis,dt);
+}
+function depthHUD(g){
+  const d=gesture;
+  if(d?.kind!=='asset'||!d.preview||(!d.id&&activeRequest()))return;
+  const text=formatDepth(Number(d.layer.toFixed(3)))+' m   ·   '+rateText(d.layer)+' scroll';
+  g.save();g.textAlign='center';g.textBaseline='middle';g.font='600 16px system-ui';
+  const w=Math.ceil(g.measureText(text).width)+32;
+  const y=d.lastY>340?102:418;
+  rectangle(g,500-w/2,y-16,w,32,'#112023f5',8,'#d6ac72');
+  g.fillStyle='#ffe0aa';g.fillText(text,500,y);
+  g.restore();
 }
 function ensureThumb(a) {
   if(thumbs.has(a.id))return;
@@ -1695,7 +1940,7 @@ async function loadLevel(raw,{draft=false}={}){
     if(!a)throw Error('Missing artwork. Open an exported JSON with embedded images.');
     registerArt(a);
   }
-  abandonRequest();inkVisible=true;activeDepth=0;mode='select';selected=null;
+  abandonRequest();inkVisible=true;rememberDepth(0);mode='select';selected=null;
   model.restore(raw);
   // Files are handoffs. Only autosaves carry live ink across browser sessions.
   if(!draft)model.finishHandoff(model.stretches);
@@ -1711,6 +1956,292 @@ async function levelFile() {
   return JSON.stringify(doc);
 }
 
+// The list is a single window over the stretch's far-to-near layer order.
+// Editing a name or distance temporarily replaces it with a VR keyboard.
+const vrLayerRows=15;
+const vrLayers={first:0,form:null,saved:null};
+function focusLayerVR(id,depth){
+  const list=stretch().layers;
+  let j=id?list.findIndex(l=>l.id===id):-1;
+  if(j<0&&depth>0)j=list.findIndex(l=>l.depth<=depth);
+  if(j<0)j=depth?list.length-1:0;
+  vrLayers.first=clamp(j-Math.floor(vrLayerRows/2),0,Math.max(0,list.length-vrLayerRows));
+}
+function openLayersVR(){
+  layerMenu=true;
+  vrLayers.form=vrLayers.saved=null;
+  focusLayerVR(currentLayerId(),layerValue());
+  redrawTable();
+}
+function closeLayersVR(){
+  layerMenu=false;
+  vrLayers.form=vrLayers.saved=null;
+  vrLayers.first=0;
+  redrawTable();
+}
+function scrollLayersVR(direction){
+  if(!layerMenu||vrLayers.form)return;
+  const max=Math.max(0,stretch().layers.length-vrLayerRows);
+  const first=clamp(vrLayers.first+Math.sign(direction),0,max);
+  if(vrLayers.first===first)return;
+  vrLayers.first=first;
+  redrawTable();
+}
+function editLayerVR(layer,free=false){
+  const depth=layer?.depth??layerValue();
+  const taken=stretch().layers.some(l=>l.depth===depth);
+  const value=depth&&(layer||free||!taken)?String(depth):'';
+  vrLayers.form={
+    id:layer?.id??null,owner:stretch().id,free,name:layer?.name||'',depth:value,
+    field:free?'depth':'name',replace:true,shift:true,error:'',
+    linked:layer?stretch().items.filter(o=>o.layerId===layer.id).length:0
+  };
+  vrLayers.saved=null;
+  redrawTable();
+}
+function saveLayerVR(d){
+  try{
+    if(d.owner!==stretch().id)throw Error('The current stretch changed. Cancel and open the layer again.');
+    if(!d.free&&!d.name.trim())throw Error('Enter a layer name.');
+    const z=Number(d.depth);
+    if(!Number.isFinite(z)||z<.04||z>200)throw Error('Enter a distance from 0.04 to 200 meters.');
+    if(d.free){
+      changeLayer(z,null);
+      vrLayers.form=null;
+      return;
+    }
+    const id=saveNamedLayer(d.id,d.name.trim(),z);
+    vrLayers.form=null;
+    vrLayers.saved=id;
+    focusLayerVR(id,z);
+  }catch(e){d.error=e.message;}
+  redrawTable();
+}
+function layersVR(control,label,gold,soft){
+  const d=vrLayers.form;
+  if(d){layerKeyboardVR(d,control,label,gold,soft);return;}
+  const s=stretch(), list=s.layers, id=currentLayerId(), z=layerValue();
+  const count=list.length, lastStart=Math.max(0,count-vrLayerRows);
+  const first=vrLayers.first=clamp(vrLayers.first,0,lastStart);
+  const end=Math.min(first+vrLayerRows,count);
+  const active=id&&list.find(l=>l.id===id);
+  const light='#eef6f4', mint='#9ae1ce';
+  const g=desk;
+  label('Farthest',45,33,22,gold,'left',145,700);
+  label('Distance',601,33,19,soft,'right');
+  label('Scroll rate',761,33,19,soft,'right');
+  for(let index=first;index<end;index++){
+    const layer=list[index], y=56+(index-first)*38;
+    const key='layer-'+layer.id, selected=id===layer.id, over=hoverKey===key;
+    const saved=vrLayers.saved===layer.id;
+    const color=selected?gold:saved?mint:light;
+    rectangle(g,30,y,752,36,selected?'#493a28':over?'#30494a':index%2?'#1d2d34':'#1a282e',
+      5,over?mint:selected?gold:saved?'#427c72':null);
+    tableTargets.push({key,x:30,y,w:752,h:38,fn:()=>changeLayer(layer.depth,layer.id)});
+    if(selected||saved)label(selected?'✓':'•',52,y+18,22,color,'center');
+    label(layer.name,77,y+18,22,color,'left',375,selected?700:500);
+    label(formatDepth(layer.depth)+' m',601,y+18,21,color,'right',138,600);
+    label(travel(layer.depth).toFixed(3)+'×',761,y+18,19,selected?gold:soft,'right',141);
+    control('edit-layer-'+layer.id,796,y,106,36,'Edit',()=>editLayerVR(layer));
+  }
+  label('Nearest',45,648,22,gold,'left',145,700);
+  label(count>vrLayerRows?'Thumbstick up or down to scroll':'Tap a layer to use it. Edit changes its name or distance.',
+    902,648,19,soft,'right',676);
+  rectangle(g,932,26,478,628,'#101b20',14,'#405159');
+  label('Stretch '+s.id,960,69,28,gold,'left',241,700);
+  control('close-layers',1229,43,156,55,'Close',closeLayersVR);
+  label(picked()?'Selection depth':isDrawing()?'Drawing depth':'Placement depth',960,139,20,soft);
+  label(active?active.name:z?'Free distance':'Automatic',960,177,29,light,'left',416,700);
+  label(z?formatDepth(z)+' m behind the glass':'Use each asset’s original depth',960,213,21,soft,'left',416);
+  control('free-layer',958,249,426,62,'Set exact distance',()=>editLayerVR(null,true),!!z&&!active);
+  control('add-layer',958,325,426,62,'+  Add named layer',()=>editLayerVR(null));
+  control('auto-layer',958,401,426,62,'Automatic',()=>changeLayer(0,null),!z);
+  if(lastStart){
+    control('farther-layers',958,490,116,62,'↑',()=>scrollLayersVR(-1),false,!first);
+    label((first+1)+'–'+end+' of '+count,1171,521,20,soft,'center',175);
+    control('nearer-layers',1268,490,116,62,'↓',()=>scrollLayersVR(1),false,first===lastStart);
+  }else{
+    label('1× is the trail’s normal scroll rate.',960,517,20,soft,'left',418);
+  }
+  if(vrLayers.saved){
+    label('Layer saved. Tap its row to use it.',960,601,21,mint,'left',416,600);
+  }else{
+    label('Hold an asset and push the stick up',960,582,20,soft,'left',418);
+    label('to move it farther away, down to bring it closer.',960,613,20,soft,'left',418);
+  }
+}
+function layerKeyboardVR(d,control,label,gold,soft){
+  const isName=d.field==='name', light='#f1f7f6';
+  const title=d.free?'Set exact distance':d.id?'Edit layer':'Add named layer';
+  const tab=field=>{
+    d.field=field;d.replace=true;d.error='';d.shift=true;redrawTable();
+  };
+  function type(key){
+    d.error='';
+    if(key==='shift'){d.shift=!d.shift;redrawTable();return;}
+    const original=d[d.field];
+    if(key==='back')d[d.field]=Array.from(original).slice(0,-1).join('');
+    else if(key==='clear')d[d.field]='';
+    else{
+      let str=d.replace?'':original;
+      if(isName){
+        if(str.length>=40){d.error='Names can use up to 40 characters.';redrawTable();return;}
+        str+=d.shift?key.toUpperCase():key;
+        d.shift=false;
+      }else{
+        if(key==='.'&&str.includes('.'))return;
+        if(str.length>=18){d.error='Use a shorter number.';redrawTable();return;}
+        str+=!str&&key==='.'?'0.':key;
+      }
+      d[d.field]=str;
+    }
+    d.replace=false;redrawTable();
+  }
+  function field(key,x,w,title,placeholder){
+    const active=d.field===key, value=d[key];
+    control('field-'+key,x,103,w,88,'',()=>tab(key),active);
+    label(title,x+23,128,19,active?gold:soft);
+    const text=value+(active&&!d.replace?'▏':'');
+    if(active&&d.replace&&value)label('Replace',x+w-23,128,18,gold,'right');
+    label(text||placeholder,x+23,161,27,value?light:soft,'left',w-46,600);
+  }
+  label(title+'    /    Stretch '+d.owner,45,54,31,gold,'left',788,700);
+  control('cancel-layer-edit',917,26,199,59,'Cancel',()=>{vrLayers.form=null;redrawTable();});
+  control('save-layer-edit',1131,26,264,59,d.free?'Apply distance':'Save layer',()=>saveLayerVR(d),true);
+  if(!d.free)field('name',45,836,'Name','Enter a layer name');
+  field('depth',d.free?45:899,d.free?836:496,'Meters behind the glass','0.04 – 200');
+  if(d.free)label('Independent of named layers',923,146,24,soft,'left',455);
+  if(isName){
+    const rows=['1234567890','qwertyuiop',"asdfghjkl'",'zxcvbnm-./'];
+    rows.forEach((row,j)=>Array.from(row).forEach((c,k)=>{
+      control('name-key-'+c,45+136*k,216+78*j,126,68,d.shift?c.toUpperCase():c,()=>type(c));
+    }));
+    control('name-shift',45,531,212,68,'Shift',()=>type('shift'),d.shift);
+    control('name-space',269,531,559,68,'Space',()=>type(' '));
+    control('name-back',840,531,250,68,'Backspace',()=>type('back'));
+    control('name-clear',1102,531,293,68,'Clear name',()=>type('clear'));
+  }else{
+    const grid=['789','456','123','.0'];
+    grid.forEach((row,j)=>Array.from(row).forEach((c,k)=>{
+      control('depth-key-'+c,45+234*k,216+97*j,221,84,c,()=>type(c));
+    }));
+    control('depth-back',513,507,221,84,'Backspace',()=>type('back'));
+    const z=Number(d.depth),valid=z>=.04&&z<=200;
+    label('Distance range',795,252,21,soft);
+    label('0.04 m to 200 m',795,291,28,light);
+    label('Horizontal scroll rate',795,356,21,soft);
+    label(valid?travel(z).toFixed(3)+'× the normal trail rate':'Enter a valid distance',795,397,27,valid?light:soft);
+    control('depth-clear',795,507,263,84,'Clear distance',()=>type('clear'));
+    if(!d.free)control('depth-name',1072,507,323,84,'Edit name',()=>tab('name'));
+  }
+  const hint=d.free?'Apply to this selection or the next placement.':
+    d.linked?'Changing distance moves '+d.linked+' linked placement'+(d.linked===1?'':'s')+' in this stretch.':
+    isName?'Tap the distance field for the number pad.':'This layer belongs to stretch '+d.owner+'.';
+  label(d.error||hint,720,637,22,d.error?'#ffb191':soft,'center',1340);
+}
+
+// Desktop and touch use one distance-ordered list, just like the VR table.
+function installDepthPicker(){
+  const dlg=$('depthPicker'),meters=$('freeMeters'),rail=$('freeSlider');
+  const min=.04,max=200,ratio=max/min;
+  let editing=null,timer=null;
+  function clearTimer(){clearTimeout(timer);timer=null;}
+  function message(text=''){
+    $('depthError').textContent=text;$('depthError').hidden=!text;
+  }
+  function updateRate(sliding=false){
+    const z=Number(meters.value),ok=Number.isFinite(z)&&z>=min&&z<=max;
+    $('scrollRate').textContent=ok?rateText(z)+' trail speed':'0.04 – 200 m';
+    if(ok&&!sliding)rail.value=Math.round(10000*Math.log(z/min)/Math.log(ratio));
+    rail.setAttribute('aria-valuetext',ok?formatDepth(z)+' meters':'Invalid distance');
+    message();
+  }
+  function apply(z,id){
+    clearTimer();
+    try{changeLayer(z,id);dlg.close();}
+    catch(e){message(e.message);}
+  }
+  function showList(fresh=null){
+    clearTimer();message();
+    $('depthChoices').hidden=false;$('presetEditor').hidden=true;
+    const id=currentLayerId(),z=layerValue();
+    meters.value=String(z||drawingDepth());
+    updateRate();
+    $('autoDepth').classList.toggle('active',!z);
+    const list=$('namedDepths');
+    let chosen;
+    list.replaceChildren(...stretch().layers.map(p=>{
+      const row=element('div','presetRow'+(p.id===fresh?' fresh':''));
+      const pick=element('button','useLayer'+(p.id===id?' active':''));
+      pick.setAttribute('aria-label',p.name+' · '+formatDepth(p.depth)+' m');
+      pick.setAttribute('aria-pressed',p.id===id);
+      pick.title=p.name+' · Double-click to rename or change distance';
+      pick.append(element('span','',p.name),element('span','',formatDepth(p.depth)),element('span','',rateText(p.depth)));
+      pick.onclick=e=>{
+        clearTimer();
+        if(e.detail>1){edit(p);return;}
+        if(!e.detail){apply(p.depth,p.id);return;}
+        timer=setTimeout(()=>apply(p.depth,p.id),260);
+      };
+      pick.ondblclick=()=>edit(p);
+      const editButton=button('',()=>edit(p),'editPreset');
+      editButton.append(icon('pen'));
+      editButton.title='Edit '+p.name;
+      editButton.setAttribute('aria-label',editButton.title);
+      row.append(pick,editButton);
+      if((fresh||id)===p.id)chosen=row;
+      return row;
+    }));
+    if(!dlg.open)dlg.showModal();
+    if(chosen)chosen.scrollIntoView?.({block:'nearest'});
+    else list.scrollTop=0;
+  }
+  function edit(layer){
+    clearTimer();message();
+    editing=layer||null;
+    $('depthChoices').hidden=true;$('presetEditor').hidden=false;
+    $('presetHeading').textContent=layer?'Edit layer':'Add layer';
+    $('presetName').value=layer?.name||'';
+    const z=layerValue();
+    $('presetMeters').value=layer?String(layer.depth):z&&!stretch().layers.some(p=>p.depth===z)?String(z):'';
+    const count=layer?stretch().items.filter(o=>o.layerId===layer.id).length:0;
+    $('presetInfo').textContent=count?'A distance change moves '+count+' linked placement'+(count===1?'':'s')+' in this stretch.':
+      'Only stretch '+stretch().id+' changes. New stretches inherit the list from the preceding stretch.';
+    $('presetName').focus();$('presetName').select?.();
+  }
+  function save(){
+    try{
+      const id=saveNamedLayer(editing?.id||null,$('presetName').value,Number($('presetMeters').value));
+      showList(id);
+    }catch(e){message(e.message);}
+  }
+  $('depth').onclick=()=>{
+    $('depthHeading').textContent='Depth · Stretch '+stretch().id;
+    showList();
+  };
+  $('closeDepth').onclick=()=>dlg.close();
+  dlg.addEventListener('close',clearTimer);
+  dlg.addEventListener('cancel',clearTimer);
+  dlg.addEventListener('pointerdown',clearTimer);
+  dlg.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&e.target.tagName==='INPUT'){
+      e.preventDefault();
+      if(e.target===meters)$('applyDepth').click();else save();
+    }
+  });
+  $('newLayer').onclick=()=>edit(null);
+  $('saveDepth').onclick=save;
+  $('backDepth').onclick=()=>showList(editing?.id);
+  $('autoDepth').onclick=()=>apply(0,null);
+  $('applyDepth').onclick=()=>{
+    const z=Number(meters.value);
+    if(!Number.isFinite(z)||z<min||z>max){message('Enter a distance from 0.04 to 200 meters.');return;}
+    apply(z,null);
+  };
+  meters.oninput=()=>updateRate();
+  rail.oninput=()=>{meters.value=formatDepth(min*ratio**(rail.value/10000));updateRate(true);};
+}
+
 // Notes and new art requests use the same pen, but only requests are indexed
 // for the artist. Keep the creation camera so the original mark can be revisited.
 let composing=null, requestList=false, requestPage=0, filling=null;
@@ -1722,7 +2253,7 @@ function inkPoint(i,z,x,y){
   return [round((x-t.x)/t.k),round((y-t.y)/t.k)];
 }
 function startStroke(i,x,y) {
-  const layer=activeDepth||pathDepth, type=mode==='request'?'asset':'note';
+  const layer=drawingDepth(), type=mode==='request'?'asset':'note';
   gesture={kind:'ink',i,stroke:{layer,type,color:ink,points:[inkPoint(i,layer,x,y)],
     view:{cam,cy,zoom,eye:[head[0],head[1]+(immersive?.065:0),head[2]]}}};
 }
@@ -1765,7 +2296,7 @@ function requestTag(g,s,t) {
 function selectRequest(s){
   if($('requestDialog').open)$('requestDialog').close();
   requestList=false;
-  selected=null;mode='select';activeDepth=s.layer;
+  selected=null;mode='select';rememberDepth(s.layer);
   if(s.view){
     zoom=clamp(s.view.zoom,.6,2.4);cam=s.view.cam;cy=s.view.cy;pinned=focus;pan(0);
   }
@@ -1827,7 +2358,7 @@ function installRequests(){
   $('requests').onclick=showRequests;
   $('closeRequests').onclick=()=>$('requestDialog').close();
   $('stopFill').onclick=()=>{filling=null;updateUI();};
-  $('depth').onchange=e=>changeLayer(Number(e.target.value));
+  installDepthPicker();
 }
 function requestsVR(control,label,gold,soft){
   if(composing){
@@ -1904,7 +2435,12 @@ function saveDraft(){
 function changed() {
   dirty=true;
   clearTimeout(saveTimer); saveTimer=setTimeout(saveDraft,400);
-  focus=clamp(focus,0,model.stretches.length-1);
+  if(focus>=model.stretches.length){
+    focus=model.stretches.length-1;pinned=null;
+    cam=focus*stride+center;selected=null;
+  }
+  const half=500/zoom;
+  cam=clamp(cam,half,totalWidth()-half);
   if(!picked()) selected=null;
   sync(true);
 }
@@ -2003,7 +2539,7 @@ function sync(force=false) {
   sceneDirty();
 }
 function pan(delta,vertical=0) {
-  if(composing||requestList||layerMenu)return;
+  if(composing||requestList||layerMenu||$('depthPicker').open)return;
   const half=Math.min(totalWidth()/2,500/zoom);
   cam=clamp(cam+delta/zoom,half,totalWidth()-half);
   const v=Math.max(0,225-225/zoom);
@@ -2033,6 +2569,8 @@ function magnify(d) {
   pan(0);updateUI();
 }
 const pathDepth=.48;
+// The reference eye is 1.5 m in front of the frame. The path defines
+// one unit of scroll. Every intervening depth uses this same ratio.
 const travel=depth=>(1.5+pathDepth)/(1.5+depth);
 function plane(i,depth,eye=head) {
   return projection(i,depth,cam,cy,zoom,eye,immersive?.065:0);
@@ -2300,6 +2838,7 @@ function paint(dx=0,dy=0,dz=0) {
     if(d?.i===i)drawInk(g,d.stroke,plane(i,d.stroke.layer,eye));
   }
   for(const row of rows)drawGuide(g,row);
+  depthHUD(g);
   g.restore();
   if(frameArt.naturalWidth)g.drawImage(frameArt,0,0,1056,506);
 }
@@ -2338,11 +2877,11 @@ function thumbnail(a){
 }
 function choose(id){
   mode='select'; selected=id;
-  if(id)listPage=Math.max(0,Math.floor(sorted(focus).reverse().findIndex(o=>o.id===id)/4));
+  if(id)listPage=Math.max(0,Math.floor(sorted(focus).findIndex(o=>o.id===id)/4));
   updateUI();sceneDirty();
 }
 function setTool(tool){
-  if((tool==='draw'||tool==='request')&&picked())activeDepth=picked().layer;
+  if((tool==='draw'||tool==='request')&&picked())rememberDepth(picked().layer,picked().layerId);
   filling=null;gesture=null;mode=tool;
   if(isDrawing())inkVisible=true;
   if(tool!=='select')selected=null;
@@ -2384,6 +2923,7 @@ function updateStreams(){
   }));
 }
 function updateUI() {
+  syncDepthChoice();
   const s=stretch(), r=model.stats(focus), o=picked();
   $('current').textContent='Stretch '+s.id;
   $('placementCount').textContent=r.placements+' / '+model.limits.placements;
@@ -2392,12 +2932,15 @@ function updateUI() {
   for(const [id,ratio] of [['countBar',r.count/model.limits.assets],['bytesBar',r.bytes/model.limits.bytes]]){
     $(id).style.width=100*ratio+'%';$(id).style.backgroundColor=ratio>=.9?'#ff866b':'';
   }
-  $('prev').disabled=focus===0;$('next').disabled=focus===model.stretches.length-1;
+  $('prev').disabled=focus===0;
+  $('next').disabled=focus===model.stretches.length-1;
+  $('append').hidden=focus!==model.stretches.length-1;
+  $('append').disabled=model.stretches.length>=10000;
   $('undo').disabled=!model.canUndo;$('redo').disabled=!model.canRedo;
   $('zoom').textContent=Math.round(zoom*100)+'%';
   $('minus').disabled=zoom<=.6;$('plus').disabled=zoom>=2.4;
   $('inks').hidden=!isDrawing();$('clear').hidden=mode!=='draw';
-  $('clear').disabled=!s.strokes.some(v=>v.type==='note'&&v.layer===(activeDepth||pathDepth));
+  $('clear').disabled=!s.strokes.some(v=>v.type==='note'&&v.layer===drawingDepth());
   $('magnification').hidden=isDrawing();
   $('visibility').textContent=inkVisible?'Hide ink':'Show ink';
   $('visibility').hidden=isDrawing()||!world.visible.some(i=>model.stretches[i].strokes.some(v=>!v.exported));
@@ -2410,11 +2953,11 @@ function updateUI() {
   $('selection').hidden=!o;
   if(o){$('scale').textContent=Math.round(100*o.scale)+'%';$('shrink').disabled=o.scale<=.25;$('grow').disabled=o.scale>=3;}
   const list=$('layerList'), keep=list.scrollTop;
-  list.replaceChildren(...sorted(focus).reverse().map(item=>{
+  list.replaceChildren(...sorted(focus).map(item=>{
     const a=byId.get(item.asset), b=button('',()=>choose(item.id),'layer'+(selected===item.id?' active':''));
-    b.append(thumbnail(a),element('span','',a.name),element('small','',item.layer+' m'));
+    b.append(thumbnail(a),element('span','',a.name),element('small','',formatDepth(item.layer)+' m'));
     if(selected===item.id)b.append(icon('check'));
-    b.title=a.name+' · '+layerLabel(item.layer)+' behind frame';
+    b.title=a.name+' · '+layerLabel(item.layer,item.layerId||null)+' behind frame';
     return b;
   }));
   if(!r.placements)list.append(element('p','empty','Drag an asset into the frame.'));
@@ -2427,21 +2970,22 @@ function updateUI() {
 function placeDefault(a) {
   const i=model.owner(cam,focus);
   const x=a.kind==='scenery'?center:cam-stride*i;
-  const layer=activeDepth||a.depth;
+  const {depth:layer,id:preset}=placementDepth(a,i);
   const owner=a.kind==='scenery'?i:ownerForProp(cam,i,a,1,layer);
-  const id=model.place(owner,a.id,x+(i-owner)*stride,a.y,1,layer,0);
+  const id=model.place(owner,a.id,x+(i-owner)*stride,a.y,1,layer,0,matchingId(owner,layer,preset));
   if(focus!==owner)editHere(owner);
   choose(id);
 }
 function handleCommand(action) {
   if(action==='undo'||action==='redo'){selected=null;model[action]();return;}
   if(action==='visibility'){inkVisible=!inkVisible;updateUI();sceneDirty();}
-  if(action==='clear')model.clearInk(focus,activeDepth||pathDepth);
+  if(action==='clear')model.clearInk(focus,drawingDepth());
   if(action==='remove'&&picked())model.remove(selected);
   if(action==='shrink'||action==='grow')scaleItem(action==='grow' ? .1 : -.1);
   if(['prev','next'].includes(action))go(focus+(action==='next'?1:-1));
   if(['zoom','plus','minus'].includes(action))magnify(({plus:.2,minus:-.2,zoom:0})[action]);
   if(action==='back'||action==='forward')pageShelf(action==='back'?-1:1);
+  if(action==='append')addStretch();
   if(action==='export')exportLevel();
   if(action==='open')$('file').click();
 }
@@ -2482,10 +3026,13 @@ function redrawTable() {
   }
   for(const sx of [676,1053]){g.fillStyle=line;g.fillRect(sx,108,1,504);}
   shelfVR({control,thumb,label,g,soft,gold,light});
-  const s=stretch(), r=model.stats(focus), list=sorted(focus).reverse();
+  const s=stretch(), r=model.stats(focus), list=sorted(focus);
   control('prev',696,106,59,54,'‹',()=>go(focus-1),false,focus===0);
-  control('next',972,106,59,54,'›',()=>go(focus+1),false,focus===model.stretches.length-1);
-  label('Stretch '+s.id,864,134,26,gold,'center',201,600);
+  if(focus===model.stretches.length-1)
+    control('append',930,106,101,54,'+ New',addStretch,false,model.stretches.length>=10000);
+  else control('next',972,106,59,54,'›',()=>go(focus+1));
+  const lastStretch=focus===model.stretches.length-1;
+  label('Stretch '+s.id,lastStretch?842:864,134,26,gold,'center',lastStretch?158:201,600);
   label(r.count+' / '+model.limits.assets+' unique',697,180,20,light,'left',158);
   label(r.placements+' / '+model.limits.placements+' placed',1030,180,20,soft,'right',158);
   label(mib(r.bytes)+' / 32 MiB',697,209,19,soft);
@@ -2494,7 +3041,7 @@ function redrawTable() {
   list.slice(listPage*4,listPage*4+4).forEach((o,j)=>{
     const a=byId.get(o.asset),y=237+j*59;
     control(o.id,696,y,335,53,'',()=>choose(o.id),selected===o.id);
-    thumb(a,705,y+4,54,45);label(a.name,766,y+27,20,light,'left',164);label(o.layer+' m',1018,y+27,18,soft,'right',79);
+    thumb(a,705,y+4,54,45);label(a.name,766,y+27,20,light,'left',164);label(formatDepth(o.layer)+' m',1018,y+27,18,soft,'right',79);
   });
   if(!list.length)label('No placed assets',864,338,23,soft,'center');
   control('up',697,476,70,53,'‹',()=>{listPage--;redrawTable();},false,!listPage);
@@ -2506,7 +3053,7 @@ function redrawTable() {
   label(o?Math.round(o.scale*100)+'%':'Size',806,574,21,soft,'center');
   control('delete',926,543,105,61,'Delete',()=>handleCommand('remove'),false,!o);
   const target=activeRequest();
-  control('layers',1076,106,338,59,'Layer  ·  '+layerLabel(layerValue()),()=>{layerMenu=true;redrawTable();},true);
+  control('layers',1076,106,338,59,'Depth  ·  '+layerLabel(layerValue(),currentLayerId()),openLayersVR,true);
   control('requests',1076,175,338,56,target?'Cancel placement':'Requests ('+pendingArt().length+')',
     ()=>{if(target){filling=null;updateUI();}else showRequests();},!!target,!target&&!pendingArt().length);
   const total=model.residentStats(world.loaded);
@@ -2525,8 +3072,8 @@ function redrawTable() {
     const name=model.stretches[i].id+' – '+model.stretches[i+1].id;
     control('join'+i,1076+j*174,543,164,61,name,()=>jumpOverlap(i),world.visible.includes(i)&&world.visible.includes(i+1));
   });
-  label(hint||(target?'Choose artwork for “'+target.prompt.slice(0,68)+'”':mode==='request'?'Draw an outline in the frame, then describe the artwork on this table.':gesture?.kind==='asset'?'Release inside the frame to place '+byId.get(gesture.asset).name:
-    'Trigger to drag or draw    ·    Thumbstick to pan    ·    Grip to recenter'),720,643,21,hint?gold:soft,'center',1370);
+  label(hint||(target?'Choose artwork for “'+target.prompt.slice(0,68)+'”':mode==='request'?'Draw an outline in the frame, then describe the artwork on this table.':gesture?.kind==='asset'?'Hold trigger  ·  Stick up moves farther, down brings closer  ·  Release in frame':
+    'Hold trigger to drag   ·   Stick ↑↓ for depth while holding   ·   Stick ←→ to pan   ·   Grip to recenter'),720,643,21,hint?gold:soft,'center',1370);
 }
 function tableTarget(x,y) {
   return tableTargets.find(b=> x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
@@ -2572,18 +3119,26 @@ function ownerForProp(pos,preferred,a,scale,layer){
   return i;
 }
 function beginAsset(a,o=null,offsetX=0,offsetY=0){
+  const source=o?{depth:o.layer,id:o.layerId??null}:placementDepth(a);
   gesture={kind:'asset',asset:a.id,id:o?.id,scale:o?.scale??1,
-    owner:focus,offsetX,offsetY,preview:null,original:o,layer:o?.layer??(activeDepth||a.depth)};
+    owner:focus,offsetX,offsetY,preview:null,original:o,layer:source.depth,layerId:source.id,
+    depthChanged:false,moved:false};
   if(!o) { mode='select';selected=null;updateUI();sceneDirty(); }
 }
 function movePreview(x,y,r){
   const d=gesture,a=byId.get(d.asset);
-  if(!r){ d.preview=null;sceneDirty();return; }
+  if(!r){d.preview=null;sceneDirty();return;}
   const layer=d.layer, t=plane(0,layer);
-  let i,px,py=round((y-t.y)/t.k-d.offsetY), offset=d.original?.offset||0;
-  if(a.kind==='scenery'){
+  let i,px,py=round((y-t.y)/t.k-d.offsetY),offset=d.original?.offset||0;
+  if(d.original&&!d.moved){
+    // Stick-only gestures keep both the visual position and the stretch owner.
+    i=d.owner;px=d.original.x;
+    const mapped=remapDepth(d.original,layer,i);
+    py=mapped.y;offset=mapped.offset;
+  }else if(a.kind==='scenery'){
     i=d.original?d.owner:r.i;
     px=d.original?clamp(round(d.original.x+(x-d.offsetX)/t.k),0,span):center;
+    if(d.original&&d.depthChanged)offset=remapDepth(d.original,layer,i).offset;
     if(!d.original)py=a.y;
   }else{
     const p=plane(0,pathDepth),cx=x-d.offsetX*t.k;
@@ -2591,7 +3146,8 @@ function movePreview(x,y,r){
     i=ownerForProp(pos,d.owner,a,d.scale,layer);px=pos-i*stride;
     offset=(cx-t.x-pos*t.sx)/t.k;
   }
-  d.preview={i,asset:a.id,x:px,y:py,scale:d.scale,id:d.id||'preview',layer,offset};
+  const layerId=matchingId(i,layer,d.layerId);
+  d.preview={i,asset:a.id,x:px,y:py,scale:d.scale,id:d.id||'preview',layer,offset,layerId};
   sceneDirty();
 }
 function startFrame(x,y,r) {
@@ -2609,7 +3165,7 @@ function startFrame(x,y,r) {
     if(i!==focus)editHere(i);
     const u=a.kind==='scenery'?x:(x-b.x-b.w/2)/local.k;
     beginAsset(a,o,u,(y-local.y)/local.k-o.y);
-    gesture.startX=x;gesture.startY=y;
+    gesture.startX=gesture.lastX=x;gesture.startY=gesture.lastY=y;gesture.region=r;
     choose(o.id);
   }else{
     selected=null;gesture={kind:'pan',x,y};updateUI();sceneDirty();
@@ -2634,7 +3190,9 @@ function pointer(type,surface,x,y,hand) {
   if(!gesture)return;
   const d=gesture;
   if(d.kind==='asset'){
-    if(!d.original||d.preview||Math.hypot(x-d.startX,y-d.startY)>3)movePreview(x,y,r);
+    d.lastX=x;d.lastY=y;d.region=r;
+    if(d.original&&Math.hypot(x-d.startX,y-d.startY)>3)d.moved=true;
+    if(!d.original||d.depthChanged||d.moved)movePreview(x,y,r);
   }else if(inside&&d.kind==='pan'){
     pan(d.x-x,d.y-y);d.x=x;d.y=y;
   }else if(d.kind==='ink'&&r?.i===d.i){
@@ -2649,7 +3207,10 @@ function pointer(type,surface,x,y,hand) {
     if(d.kind==='asset'&&d.preview){
       const p=d.preview;
       if(!d.id&&activeRequest()){fulfillRequest(byId.get(d.asset));return;}
-      const id=d.id?model.move(d.id,p.i,p.x,p.y,p.scale,p.layer,p.offset):model.place(p.i,p.asset,p.x,p.y,p.scale,p.layer,p.offset);
+      // Keep the live calculation smooth, then save the same precision
+      // shown in the distance picker for thumbstick and wheel gestures.
+      if(d.depthChanged)p.layer=Number(formatDepth(p.layer));
+      const id=d.id?model.move(d.id,p.i,p.x,p.y,p.scale,p.layer,p.offset,p.layerId):model.place(p.i,p.asset,p.x,p.y,p.scale,p.layer,p.offset,p.layerId);
       if(p.i!==focus)editHere(p.i);
       choose(id);
     }else if(d.kind==='asset'&&!d.id&&target?.key==='asset-'+d.asset){
@@ -2694,7 +3255,7 @@ function installDesktop(){
     b.title=name;b.setAttribute('aria-label',name+' pen');b.dataset.color=color;
     b.style.setProperty('--color',color);b.append(element('i'));$('inks').append(b);
   }
-  for(const key of ['open','export','prev','next','minus','plus','zoom','shrink','grow','undo','redo','remove','clear','visibility','back','forward'])
+  for(const key of ['open','export','prev','next','minus','plus','zoom','shrink','grow','undo','redo','remove','clear','visibility','back','forward','append'])
     $(key).onclick=()=>attempt(()=>handleCommand(key));
   for(const kind of ['down','move','up','cancel'])
     window.addEventListener('pointer'+kind,e=>desktopPointer(e,kind));
@@ -2702,6 +3263,15 @@ function installDesktop(){
     space=false;
     if(activePointer!==null) desktopPointer({pointerId:activePointer},'cancel');
   });
+  window.addEventListener('wheel',e=>{
+    const d=gesture;
+    if(immersive||d?.kind!=='asset'||!e.deltaY)return;
+    e.preventDefault();
+    // Wheel forward matches pushing the controller stick away.
+    const ticks=Math.min(240,Math.abs(e.deltaY)*(e.deltaMode?30:1));
+    adjustGrabDepth(Math.sign(e.deltaY),ticks*(e.shiftKey?.00008:.00065));
+    if(d.region)movePreview(d.lastX,d.lastY,d.region);
+  },{passive:false,capture:true});
   frame.addEventListener('wheel',e=>{
     if(immersive||gesture)return;
     e.preventDefault();
@@ -2709,9 +3279,9 @@ function installDesktop(){
     else pan((Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY)*(e.deltaMode?20:1));
   },{passive:false});
   window.addEventListener('keydown',e=>{
-    if(immersive||e.altKey||composing||$('requestDialog').open||e.target.tagName==='SELECT')return;
+    if(immersive||e.altKey||composing||$('requestDialog').open||$('depthPicker').open||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
     const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;
-    if(key==='escape'){pointer('cancel');choose(null);return;}
+    if(key==='escape'){if(activePointer!==null)desktopPointer({pointerId:activePointer},'cancel');else pointer('cancel');choose(null);return;}
     if(gesture)return;
     if(key===' '&&e.target.tagName==='BUTTON')return;
     let fn;
@@ -2747,9 +3317,9 @@ async function boot() {
   dirty=false;renderShelf();go(Math.min(1,model.stretches.length-1));
   installXR({frame,table,paint,button:$('vr'),version:()=>version,tableVersion:()=>tableVersion,
     url:'https://raw.githack.com/nathanconnell/GPTeamup/main/projects/trailglass/index.html',
-    pointer,pan,status:notifyEditor,head:(x,y,z)=>head=[x,y,z],session:active=>{
+    pointer,pan,vertical:stickVertical,status:notifyEditor,head:(x,y,z)=>head=[x,y,z],session:active=>{
       immersive=active;gesture=null;activePointer=null;hoverKey='';
-      layerMenu=requestList=false;
+      layerMenu=requestList=false;layerScrollTime=0;
       if(!active){
         head=[0,0,0];
         if(composing){$('prompt').value=composing.text;$('where').textContent=layerLabel(composing.stroke.layer);$('composer').showModal();}

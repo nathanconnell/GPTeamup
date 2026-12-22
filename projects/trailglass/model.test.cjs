@@ -22,7 +22,7 @@ test('initial state, stats and isolated edits', () => {
   assert.equal(n, 1);
   assert.deepEqual(m.stats(1), {count:1, placements:2, bytes:2048, assets:['small']});
   m.move(id, 2, 4, 5);
-  assert.deepEqual(m.stretches[2].items[0], {x:4, y:5, scale:0.5, layer:.48, offset:0, id, asset:'small'});
+  assert.deepEqual(m.stretches[2].items[0], {x:4, y:5, scale:0.5, layer:.48, layerId:'trail', offset:0, id, asset:'small'});
   m.undo();
   assert.equal(n, 3);
   assert.equal(m.stats(2).count, 0);
@@ -198,9 +198,10 @@ test('v2 preserves strokes and placements, deriving each stretch box from its ow
   assert.deepEqual(m.stretches.map(s=>s.box),[[],['golden-aspen'],['wild-poppies']]);
   const ids = new Set();
   for (const [i,s] of m.stretches.entries()) {
-    assert.deepEqual(s.items.map(({layer,offset,...o})=>o),doc.stretches[i].items);
+    assert.deepEqual(s.items.map(({layer,layerId,offset,...o})=>o),doc.stretches[i].items);
     for (const o of s.items) {
       assert.equal(o.layer,art.find(a=>a.id===o.asset).depth);
+      assert.equal(o.layerId,s.layers.find(p=>p.depth===o.layer).id);
       assert.equal(o.offset,0);
     }
     assert.deepEqual(s.strokes.map(({points,color})=>({points,color})),doc.stretches[i].strokes);
@@ -466,4 +467,136 @@ test('raised details have stereo relief without a separate scroll speed, box slo
   assert.equal(m.residentStats([0,1]).count,1);
   m.remove(id);
   assert.equal(m.residentStats([0,1]).placements,0);
+});
+
+test('presets are sorted far to near, editable per stretch and inherited by blank stretches', () => {
+  const m=setup();
+  const sorted=list=>list.every((p,i)=>!i||list[i-1].depth>p.depth);
+  assert(sorted(m.defaultLayers));
+  assert(Object.isFrozen(m.defaultLayers)&&m.defaultLayers.every(Object.isFrozen));
+  assert.equal(m.defaultLayers[0].id,'sky');
+  assert.equal(m.defaultLayers.at(-1).id,'near-edge');
+  m.editLayer(2,'trail',' Boardwalk ',.055);
+  const id=m.addLayer(2,'Distant fog',190.25);
+  const presets=m.stretches[2].layers;
+  assert.deepEqual(presets.at(-1),{name:'Boardwalk',depth:.055,id:'trail'});
+  assert.deepEqual(presets[0],{name:'Distant fog',depth:190.25,id});
+  assert(sorted(presets));
+  for(const i of [0,1])assert.deepEqual(m.stretches[i].layers,m.defaultLayers);
+  m.place(2,'small',110,245);
+  m.annotate(2,{points:[[110,245]],color:'#123456'});
+  const before=m.serialize(), next=m.appendStretch();
+  assert.equal(next,3);
+  assert.deepEqual(m.stretches[next],{id:'004',items:[],strokes:[],box:[],layers:presets});
+  const after=m.serialize();
+  m.undo();
+  assert.equal(m.serialize(),before);
+  m.redo();
+  assert.equal(m.serialize(),after);
+  m.editLayer(3,id,'Closer fog',.35);
+  m.editLayer(2,'trail','Sandy trail',.51);
+  assert.equal(m.stretches[2].layers[0].name,'Distant fog');
+  assert.equal(m.stretches[3].layers.at(-1).name,'Boardwalk');
+  const file=m.serialize();
+  m.restore(file);
+  assert.equal(m.serialize(),file);
+  assert.notEqual(m.addLayer(3,'Mist',.37),id);
+  for(let n=1;n<=25;n++)m.addLayer(3,'Cliffs '+n,n+5);
+  assert(sorted(m.stretches[3].layers));
+  assert.equal(m.stretches[3].layers.length,m.defaultLayers.length+27);
+});
+
+test('named distance edits move linked instances atomically without redefining free depths', () => {
+  let count=0;
+  const m=setup(()=>count++);
+  const free=m.place(1,'small',200,210,1,.48);
+  const linked=m.place(1,'small',300,220,1.5,.48,7,'trail');
+  const before=m.serialize(), initialChanges=count;
+  const remap=(o,z)=>({offset:o.offset+z,y:o.y-3});
+  m.editLayer(1,'trail','Ground',.6123,remap);
+  const after=m.serialize();
+  assert.equal(count,initialChanges+1);
+  const [a,b,c]=m.stretches[1].items;
+  assert.equal(a.layer,.6123);
+  assert.equal(a.layerId,'trail');
+  assert.equal(a.offset,.6123);
+  assert.equal(a.y,222);
+  assert.equal(b.id,free);
+  assert.equal(b.layer,.48);
+  assert.equal(b.layerId,undefined);
+  assert.equal(c.id,linked);
+  assert.equal(c.scale,1.5);
+  assert.equal(c.layer,.6123);
+  assert.equal(c.y,217);
+  assert.equal(c.offset,7+.6123);
+  m.undo(); assert.equal(m.serialize(),before);
+  m.redo(); assert.equal(m.serialize(),after);
+  m.editLayer(1,'trail','Clearing',.6123,()=>assert.fail('renaming must not remap'));
+  m.place(1,'small',100,100);
+  assert.equal(m.stretches[1].items.at(-1).layer,.6123);
+  assert.equal(m.stretches[1].items.at(-1).layerId,'trail');
+  m.move(linked,1,c.x,c.y,c.scale,c.layer,c.offset,null);
+  assert.equal(m.stretches[1].items[2].layerId,undefined);
+  const file=m.serialize();
+  m.restore(file);
+  m.editLayer(1,'trail','Dry trail',.45);
+  assert.deepEqual(m.stretches[1].items.map(o=>o.layer),[.45,.48,.6123,.45]);
+});
+
+test('free distances survive legacy migration, transfer and save without rounding or accidental links', () => {
+  const m=setup(), doc=JSON.parse(m.serialize());
+  for(const s of doc.stretches)delete s.layers;
+  const a=doc.stretches[1].items[0];
+  delete a.layerId;
+  const z=.4800234;
+  doc.stretches[1].items.push({...a,id:'other',layer:z});
+  m.restore(JSON.stringify(doc));
+  assert.equal(m.stretches[1].items[0].layerId,'trail');
+  assert.equal(m.stretches[1].items[1].layerId,undefined);
+  const extra=m.addLayer(1,'Private',z);
+  const file=m.serialize();m.restore(file);
+  m.editLayer(1,extra,'Private',19);
+  assert.equal(m.stretches[1].items[1].layer,z);
+  m.move(a.id,2,170,150);
+  assert.equal(m.stretches[2].items[0].layerId,'trail');
+  m.editLayer(0,'trail','Valley floor',.44);
+  m.move(a.id,0,4400,150);
+  assert.equal(m.stretches[0].items[0].layerId,undefined);
+  assert.equal(m.stretches[0].items[0].layer,.48);
+  m.move(a.id,0,4400,150,1,.44,0,'trail');
+  assert.equal(m.stretches[0].items[0].layerId,'trail');
+  m.move(a.id,0,4400,150,1,.44001);
+  assert.equal(m.stretches[0].items[0].layerId,undefined);
+  assert.equal(m.stretches[0].items[0].layer,.44001);
+});
+
+test('bad layer data and failed batch remapping leave the level and history untouched', () => {
+  const m=setup();
+  m.place(1,'small',450,222);
+  const state=m.serialize();
+  for(const name of ['',' ',' SKY ','sky','Long'.repeat(11),null,15,'top\nbottom']){
+    assert.throws(()=>m.addLayer(1,name,99));
+  }
+  for(const depth of [NaN,Infinity,null,'1',0,.0399,200.0001,.48]){
+    assert.throws(()=>m.addLayer(1,'Unique',depth));
+  }
+  assert.throws(()=>m.editLayer(1,'missing','Unique',99));
+  assert.throws(()=>m.editLayer(1,'sky','Sky',.48));
+  assert.throws(()=>m.editLayer(1,'trail','Ground',.75,o=>({y:o.y,offset:o.x===450?Infinity:1})));
+  assert.throws(()=>m.move('item-1',1,33,33,1,.46,0,'trail'));
+  assert.throws(()=>m.place(1,'small',44,44,1,.48,0,'missing'));
+  for(const bad of [
+    s=>{s.layers=null;},s=>s.layers.push(null),s=>{s.layers[0].name='';},
+    s=>{s.layers[0].name='TRAIL';},s=>{s.layers[0].id='trail';},
+    s=>{s.layers[0].depth=.48;},s=>{s.layers[0].depth=201;},
+    s=>{s.items[0].layerId='sky';},s=>{s.items[0].layerId='unknown';}
+  ]){
+    const doc=JSON.parse(state);
+    bad(doc.stretches[1]);
+    assert.throws(()=>m.restore(JSON.stringify(doc)));
+    assert.equal(m.serialize(),state);
+  }
+  m.undo();
+  assert.equal(m.stretches[1].items.length,1);
+  assert.equal(m.canUndo,false);
 });
