@@ -396,3 +396,74 @@ test('invalid v3 restores preserve the current project and history', () => {
     assert(m.canUndo);
   }
 });
+
+test('exported marks retire across all stretches in one undoable edit', () => {
+  const m=setup(), note={points:[[0,1],[15,4]],color:'#ff444f'};
+  m.annotate(0,note);
+  m.annotate(1,{...note,layer:1.11});
+  m.annotate(2,{...note,color:'#ffffff',layer:.12});
+  const id=m.annotate(1,{...note,type:'asset',prompt:'Add a mossy rock',layer:.71});
+  const snapshot=m.stretches, file=m.serialize();
+  assert.equal(JSON.parse(file).stretches.flatMap(s=>s.strokes).length,4);
+  assert.equal(m.finishHandoff(snapshot),4);
+  const clean=m.serialize();
+  assert.equal(m.stretches.flatMap(s=>s.strokes).length,1);
+  assert.equal(m.stretches[1].strokes[0].exported,true);
+  assert.equal(m.finishHandoff(snapshot),0);
+  m.undo();
+  assert.equal(m.serialize(),file);
+  m.redo();
+  assert.equal(m.serialize(),clean);
+  m.restore(clean);
+  assert.equal(m.finishHandoff(m.stretches),0);
+  assert.equal(m.canUndo,false);
+  m.fulfill(1,id,'small',200,100);
+  assert.equal(m.stretches[1].items.at(-1).layer,.71);
+  assert.equal(m.stretches[1].strokes.length,0);
+});
+
+test('a late export retains intervening edits and cannot clear another level with reused IDs', () => {
+  const m=setup(), note={points:[[75,3],[49,15]],color:'#ffffff'};
+  m.annotate(1,note);
+  const snapshot=m.stretches;
+  const fresh=m.annotate(1,note);
+  const item=m.place(1,'small',145,24);
+  assert.equal(m.finishHandoff(snapshot),1);
+  assert.deepEqual(m.stretches[1].strokes.map(s=>s.id),[fresh]);
+  assert.equal(m.stretches[1].items.at(-1).id,item);
+  const after=m.stretches, draft=m.serialize();
+  m.restore(draft);
+  assert.equal(m.finishHandoff(after),0);
+  assert.equal(m.serialize(),draft);
+});
+
+test('raised details have stereo relief without a separate scroll speed, box slot or placement', () => {
+  const src=page.slice(page.indexOf('function projectAssetPart('),page.indexOf('function layerLabel('));
+  const project=Function('clamp',src+'\nreturn projectAssetPart')((v,lo,hi)=>Math.max(lo,Math.min(hi,v)));
+  const body={rect:[0,0,1,1],uv:[0,0,.8,1]};
+  const step={rect:[.4,.25,.2,.6],uv:[.8,0,.2,1],raise:.03};
+  const m=createModel([{id:'tree',width:256,height:512,parts:[body,step]}],[]);
+  const id=m.place(0,'tree',600,200,1,.93), tree=m.stretches[0].items[0];
+  assert.equal(m.stats(0).count,1);
+  assert.equal(m.stats(0).placements,1);
+  assert.equal(m.stats(0).bytes,256*512*4);
+  for(const x of [0,250,500,800]){
+    const b={x,y:10,w:100,h:400};
+    const trunk=project(tree,b,body,[0,0,0],0);
+    const detail=project(tree,b,step,[0,0,0],0);
+    assert.deepEqual(trunk.b,b);
+    assert.deepEqual(detail.b,{x:x+40,y:110,w:20,h:240});
+    assert(Math.abs(detail.depth-.90)<1e-8);
+    const left=project(tree,b,step,[-.032,0,0],0);
+    const right=project(tree,b,step,[.032,0,0],0);
+    assert(left.b.x>detail.b.x && right.b.x<detail.b.x);
+  }
+  m.move(id,1,400,230,2,.48);
+  const moved=m.stretches[1].items[0];
+  assert.equal(moved.id,id);
+  assert.equal(moved.layer,.48);
+  assert.equal(project(moved,{x:10,y:30,w:200,h:800},step,[0,0,0],0).depth,.42);
+  assert.equal(m.residentStats([0,1]).count,1);
+  m.remove(id);
+  assert.equal(m.residentStats([0,1]).placements,0);
+});

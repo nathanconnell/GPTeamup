@@ -15,8 +15,12 @@ The first and third stretches start empty. Stretch 002 reuses selected art, port
 - **Quest** — Point and hold the trigger to drag an asset or draw. Pan with the thumbstick. Squeeze the grip to recenter. The Layer button opens the depth picker. Exit VR returns to the same level.
 - **Desktop** — V selects, H pans, A annotates and R requests art. Use the wheel or arrow keys to pan, [ and ] to switch stretches and 0 to recenter. Ctrl+Z undoes a change and Ctrl+Shift+Z redoes it.
 - **Layer** — With nothing selected, choose a depth for the next drop. Auto uses the original asset depth. Select a placed object in the frame or Placements list, then change its layer to move that copy while keeping its center in view. Select a landscape in Placements before dragging it. The broad scenery bands line up automatically on first drop.
-- **Annotate** — Pick a depth and draw a correction. Selecting an object before Annotate starts the pen on that object's layer. While drawing, only ink on the current layer is shown. Return to Select to see every layer together. Hide ink leaves the marks in the file. Clear layer removes only ordinary notes on the chosen layer of the current stretch.
+- **Annotate** — Pick a depth and draw a correction. Selecting an object before Annotate starts the pen on that object's layer. While drawing, only ink on the current layer is shown. Return to Select to see every layer together. Hide ink temporarily hides all current marks. Clear layer removes only ordinary notes on the chosen layer of the current stretch.
 - **Shared screens** — Choose a pair under Overlaps. Tap either numbered ruler in Select mode to switch the active box in place. Gold identifies the editing owner. Props from either stretch are selectable. Release a drag outside the frame to cancel.
+
+## Temporary annotations
+
+**Export** writes annotations from every stretch and depth to the JSON before clearing those marks from the working level. Share that file for review. Opening an exported level also starts with a clean view. The browser cannot verify that a download was accepted or shared. Check Downloads and use **Undo** to restore the marks in one step if needed. Autosave keeps unsent marks, including notes made while images are being packaged. Pending artwork stays in **Requests** with its target location, so returning an image still works after the outline disappears.
 
 ## Requesting new artwork
 
@@ -27,6 +31,8 @@ The first and third stretches start empty. Stretch 002 reuses selected art, port
 
 ## Construction and memory rules
 
+A cutout may contain raised details. The parent determines the stretch, placement, scale and selected layer. Each detail moves with its parent and has its own relative depth for stereo viewing. Picking any part selects the entire object. One shared texture costs one slot and its full decoded size, regardless of the number of parts. This is renderer support. The image importer currently creates flat cutouts.
+
 Every placement has a single owner. Stretches 001 and 002 cover world coordinates [0, 5000) and [4000, 9000). Their shared region is [4000, 5000). Both owners render together in depth order. A prop draws once. Dragging across the outer edge of the shared screen transfers ownership as needed. The source box keeps its artwork until explicitly released. An overlap has no separate two-object limit.
 
 The trail, valley and grove wrap in their original direction through matching contours in the artwork. Matching landscape layers in the overlap share a continuous surface even when slightly offset. Unmatched scenery tapers toward the grid at the outer edge. Individual props keep their source transparency.
@@ -35,7 +41,7 @@ Each stretch has provisional limits of 32 distinct asset IDs, 32 MiB of decoded 
 
 ## Files and tests
 
-Open restores exported levels. Version 3 stores explicit boxes and per-instance layers. Older files and local drafts migrate automatically. Existing marks become trail-layer notes. The browser tries to save a draft locally. Keep a JSON export when switching devices, browsers or origins. Large exports may require extra memory while packaging images. The single HTML file contains 14 built-in WebP sources and their previews. Imported artwork is separate, with no fixed catalog count. Levels may contain up to 10,000 stretches.
+Open restores exported levels. Version 3 stores explicit boxes and per-instance layers. Older files and local drafts migrate automatically. Unsent marks from older local drafts use the trail layer. The browser tries to save a draft locally. Keep a JSON export when switching devices, browsers or origins. Large exports may require extra memory while packaging images. The single HTML file contains 14 built-in WebP sources and their previews. Imported artwork is separate, with no fixed catalog count. Levels may contain up to 10,000 stretches.
 
 Run the model tests with Node 20 or later from this directory.
 

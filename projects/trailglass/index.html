@@ -285,7 +285,7 @@ dialog .row{gap:6px;justify-content:flex-end;margin-top:15px}
 <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M3 27 14 11l7 10 5-7 11 13M9 28l5-7 2 3m1 4 9-14m-3 5 4 3 1-3M6 32h28m-23 4h18"/><path d="M18 13a5 5 0 0 1 10-2M23 2v3m8 0-2 2M15 5l2 2m15 5h3"/></svg>Trailglass<small>Level editor</small></div>
 <div class="actions"><button id="open" title="Open a level file" aria-label="Open level" data-icon="folder"><span>Open</span></button>
 <input hidden type="file" id="file" accept=".json,application/json">
-<button id="export" title="Export level and annotations" aria-label="Export level" data-icon="save"><span>Export</span></button>
+<button id="export" title="Include all ink in the JSON, then clear it from the frame. Undo restores ink." aria-label="Export level" data-icon="save"><span>Export</span></button>
 <button id="vr" data-icon="vr">Enter VR</button></div></div></header>
 <main class="shell">
 <div id="workspace">
@@ -405,6 +405,7 @@ function createModel(catalog, starter, onChange = () => {}) {
       requireValid(typeof stroke.prompt === 'string' && stroke.prompt.trim() && stroke.prompt.length <= 2048,
         'Describe the requested asset in 1 to 2,048 characters.');
       saved.prompt = stroke.prompt.trim();
+      if (stroke.exported === true) saved.exported = true;
     }
     if (view !== undefined) {
       requireValid(view && Number.isFinite(view.cam) && Number.isFinite(view.cy) &&
@@ -584,6 +585,28 @@ function createModel(catalog, starter, onChange = () => {}) {
       const s = at(i);
       const strokes = s.strokes.filter(o => o.type === 'asset' || (layer !== undefined && layer !== o.layer));
       if (strokes.length !== s.strokes.length) commit([i, { strokes }]);
+    },
+    // Only consume the exact strokes in the exported snapshot. Packing art
+    // can take long enough for another edit or even a new level to arrive.
+    finishHandoff(snapshot) {
+      const changes = [];
+      let count = 0;
+      for (let i = 0; i < stretches.length; i++) {
+        const sent = snapshot[i]?.strokes, current = stretches[i].strokes;
+        if (!sent?.length || !current.length) continue;
+        const included = new Set(sent);
+        const strokes = [];
+        const before = count;
+        for (const s of current) {
+          if (!included.has(s) || s.exported) { strokes.push(s); continue; }
+          // Retain the target for a future art import without drawing its outline.
+          if (s.type === 'asset') strokes.push(freeze({ ...s, exported: true }));
+          count++;
+        }
+        if (count !== before) changes.push([i, { strokes }]);
+      }
+      if (changes.length) commit(...changes);
+      return count;
     },
     removeStroke(i, id) {
       const s = at(i);
@@ -1575,6 +1598,23 @@ const layerNames = new Map([[0,'Auto'],[.12,'Near edge'],[.24,'Ferns'],[.25,'You
   [.33,'Daisies'],[.34,'Lupines'],[.36,'Poppies'],[.48,'Trail'],[.71,'Near pine'],[.78,'Tall pine'],
   [.93,'Aspen'],[1.11,'Spruce'],[1.86,'Grove'],[4.5,'Valley'],[160,'Sky']]);
 let activeDepth=0, layerMenu=false;
+// Optional render parts are internal to a cutout. Both rectangles are
+// normalized, one in the source texture and one in the parent's bounds.
+// Keep the parent's scrolling anchor. Only stereo and head movement should
+// separate a raised detail from the surface behind it.
+function projectAssetPart(o,parent,part,eye,eyeLift){
+  const z=clamp(o.layer-(part.raise||0)*o.scale,.04,200);
+  const d=Math.max(.52,1.5+eye[2]);
+  const ratio=((1.5+z)*(d+o.layer))/((1.5+o.layer)*(d+z));
+  const shift=(z/(d+z)-ratio*o.layer/(d+o.layer))/.0016;
+  const [x,y,w,h]=part.rect;
+  const b={
+    x:500+(parent.x+x*parent.w-500)*ratio+eye[0]*shift,
+    y:225+(parent.y+y*parent.h-225)*ratio-(eye[1]+eyeLift)*shift,
+    w:w*parent.w*ratio, h:h*parent.h*ratio
+  };
+  return {b,depth:z,uv:part.uv};
+}
 function layerLabel(z) {
   return z ? (layerNames.get(z) || 'Layer')+' · '+z+' m' : 'Auto';
 }
@@ -1638,7 +1678,7 @@ function registerArt(a) {
 function customIds(doc){
   return [...new Set(doc.stretches.flatMap(s=>s.box||[]).filter(id=>typeof id==='string'&&id.startsWith('custom-')))];
 }
-async function loadLevel(raw){
+async function loadLevel(raw,{draft=false}={}){
   const doc=JSON.parse(raw);
   if(doc?.format!=='trailglass'||!Array.isArray(doc.stretches))throw Error('Choose a Trailglass JSON level.');
   const ids=customIds(doc);
@@ -1657,6 +1697,8 @@ async function loadLevel(raw){
   }
   abandonRequest();inkVisible=true;activeDepth=0;mode='select';selected=null;
   model.restore(raw);
+  // Files are handoffs. Only autosaves carry live ink across browser sessions.
+  if(!draft)model.finishHandoff(model.stretches);
 }
 async function levelFile() {
   const doc=JSON.parse(model.serialize());
@@ -1866,17 +1908,27 @@ function changed() {
   if(!picked()) selected=null;
   sync(true);
 }
+let exporting=false;
 async function exportLevel() {
+  if(exporting)return;
+  exporting=true;
+  $('export').disabled=true;redrawTable();
   try {
-  const snapshot=model.stretches, file=await levelFile();
-  const link=document.createElement('a');
-  link.href=URL.createObjectURL(new Blob([file],{type:'application/json'}));
-  link.download='trailglass-level.json';
-  document.body.append(link); link.click(); link.remove();
-  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-  if(snapshot===model.stretches)dirty=false;
-  notifyEditor('Level export requested. Check your downloads.');
+    const snapshot=model.stretches, file=await levelFile();
+    const link=document.createElement('a');
+    const url=URL.createObjectURL(new Blob([file],{type:'application/json'}));
+    link.href=url;
+    link.download='trailglass-level.json';
+    try { document.body.append(link);link.click(); }
+    finally { link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000); }
+    const unchanged=snapshot===model.stretches;
+    const cleared=model.finishHandoff(snapshot);
+    if(cleared)saveDraft();
+    if(unchanged)dirty=false;
+    notifyEditor(cleared?'Check Downloads. Exported ink cleared · Undo restores it.':
+      'Level export requested. Check your downloads.');
   }catch(e){notifyEditor('Export failed. '+e.message);}
+  finally{exporting=false;$('export').disabled=false;redrawTable();}
 }
 function sceneDirty() {
   version++;
@@ -2074,14 +2126,24 @@ function sceneEntries(eye) {
     const rows=model.stretches[i].items;
     const append=o=>{
       const a=byId.get(o.asset), b=box(o,i,eye);
+      if(a.kind!=='scenery'&&a.parts?.length&&loaded.get(a.id)?.image){
+        // The thumbnail is already assembled. Expand full-size art only
+        // for drawing and hit testing. All parts select the same placement.
+        for(const part of a.parts){
+          const draw=projectAssetPart(o,b,part,eye,immersive?.065:0), p=draw.b;
+          if(p.y>450||p.y+p.h<0||p.x>1000||p.x+p.w<0)continue;
+          entries.push({o,i,a,...draw,parentBox:b,left,right,ghost:o===moving});
+        }
+        return;
+      }
       if(b.y>450||b.y+b.h<0)return;
       if(a.kind!=='scenery'&&(b.x>1000||b.x+b.w<0))return;
-      entries.push({o,i,a,b,left,right,ghost:o===moving});
+      entries.push({o,i,a,b,depth:o.layer,left,right,ghost:o===moving});
     };
     for(const o of rows) if(!moving||o.id!==gesture.id)append(o);
     if(moving&&moving.i===i)append(moving);
   }
-  return entries.sort((a,b)=>b.o.layer-a.o.layer);
+  return entries.sort((a,b)=>b.depth-a.depth);
 }
 // The three terrain bands wrap forward. Only the distant sky still uses a two-tile period.
 function repeatFrame(e) {
@@ -2209,7 +2271,7 @@ function paint(dx=0,dy=0,dz=0) {
   let border;
   for(const e of entries){
     const {o,a,b,ghost}=e;
-    if(ghost||o.id===selected)border=a.kind==='scenery'?{...b,x:0,w:1000}:b;
+    if(ghost||o.id===selected)border=a.kind==='scenery'?{...b,x:0,w:1000}:(e.parentBox||b);
     if(used.has(e))continue;
     if(a.kind==='scenery'){
       const other=rows.length>1?entries.find(v=>v.i!==e.i&&v.a===a&&o.layer===v.o.layer&&!used.has(v)):null;
@@ -2219,13 +2281,18 @@ function paint(dx=0,dy=0,dz=0) {
       const im=loaded.get(a.id)?.image||thumbs.get(a.id);
       if(im?.width){
         g.globalAlpha=ghost ? .78 : 1;
-        g.drawImage(im,b.x,b.y,b.w,b.h);g.globalAlpha=1;
+        if(e.uv){
+          const [u,v,w,h]=e.uv;
+          g.drawImage(im,u*im.width,v*im.height,w*im.width,h*im.height,b.x,b.y,b.w,b.h);
+        }else g.drawImage(im,b.x,b.y,b.w,b.h);
+        g.globalAlpha=1;
       }
     }
   }
   if(border)selectionBorder(g,border);
   for(const {i} of rows) {
     if(inkVisible)for(const s of model.stretches[i].strokes){
+      if(s.exported)continue;
       if(isDrawing()&&s.layer!==layerValue())continue;
       drawInk(g,s,plane(i,s.layer,eye));
     }
@@ -2333,7 +2400,7 @@ function updateUI() {
   $('clear').disabled=!s.strokes.some(v=>v.type==='note'&&v.layer===(activeDepth||pathDepth));
   $('magnification').hidden=isDrawing();
   $('visibility').textContent=inkVisible?'Hide ink':'Show ink';
-  $('visibility').hidden=isDrawing()||!world.visible.some(i=>model.stretches[i].strokes.length);
+  $('visibility').hidden=isDrawing()||!world.visible.some(i=>model.stretches[i].strokes.some(v=>!v.exported));
   renderLayerMenu();syncShelf();
   frame.dataset.tool=mode;
   document.querySelectorAll('[data-mode]').forEach(b=>{
@@ -2410,7 +2477,7 @@ function redrawTable() {
     control(c,x,23,52,63,'',()=>{ink=c;setTool(mode==='request'?'request':'draw');},isDrawing()&&ink===c);
     g.fillStyle=c;g.beginPath();g.arc(x+26,54,15,0,Math.PI*2);g.fill();x+=60;
   }
-  for(const [key,name,w,off] of [mode==='draw'?['clear','Clear layer',142,$('clear').disabled]:['visibility',inkVisible?'Hide ink':'Show ink',142,isDrawing()],['undo','Undo',94,!model.canUndo],['redo','Redo',94,!model.canRedo],['export','Export',104,false],['exit','Exit VR',112,false]]){
+  for(const [key,name,w,off] of [mode==='draw'?['clear','Clear layer',142,$('clear').disabled]:['visibility',inkVisible?'Hide ink':'Show ink',142,isDrawing()||$('visibility').hidden],['undo','Undo',94,!model.canUndo],['redo','Redo',94,!model.canRedo],['export',exporting?'Saving…':'Export',104,exporting],['exit','Exit VR',112,false]]){
     control(key,x,23,w,63,name,()=>key==='exit'?$('vr').click():handleCommand(key),false,off);x+=w+10;
   }
   for(const sx of [676,1053]){g.fillStyle=line;g.fillRect(sx,108,1,504);}
@@ -2479,13 +2546,18 @@ function pick(x,y) {
       if(o.id===selected&&x>=left&&x<right)return e;
       continue;
     }
-    const u=(x-b.x)/b.w;
+    let u=(x-b.x)/b.w;
     if(u<0||u>=1)continue;
     const img=loaded.get(o.asset)?.image;
     if(!img)continue;
     if(o.id===selected)return e;
     pixel.clearRect(0,0,1,1);
-    pixel.drawImage(img,Math.floor(u*img.width),Math.floor(v*img.height),1,1,0,0,1,1);
+    let row=v;
+    if(e.uv){
+      u=e.uv[0]+u*e.uv[2];
+      row=e.uv[1]+v*e.uv[3];
+    }
+    pixel.drawImage(img,Math.floor(u*img.width),Math.floor(row*img.height),1,1,0,0,1,1);
     if(pixel.getImageData(0,0,1,1).data[3]>30)return e;
   }
 }
@@ -2533,7 +2605,7 @@ function startFrame(x,y,r) {
   }
   const hit=mode==='select'&&!space?pick(x,y):null;
   if(hit){
-    const {o,a,i,b}=hit, local=plane(i,o.layer);
+    const {o,a,i}=hit, b=hit.parentBox||hit.b, local=plane(i,o.layer);
     if(i!==focus)editHere(i);
     const u=a.kind==='scenery'?x:(x-b.x-b.w/2)/local.k;
     beginAsset(a,o,u,(y-local.y)/local.k-o.y);
@@ -2670,7 +2742,7 @@ async function boot() {
   installShelf();installRequests();installDesktop();
   try {
     const raw=localStorage.getItem(storageKey);
-    if(raw)await loadLevel(raw);
+    if(raw)await loadLevel(raw,{draft:true});
   }catch(e){if(e.name!=='SecurityError')notifyEditor('Could not open the local draft. Starting with the example.');}
   dirty=false;renderShelf();go(Math.min(1,model.stretches.length-1));
   installXR({frame,table,paint,button:$('vr'),version:()=>version,tableVersion:()=>tableVersion,
