@@ -1,33 +1,44 @@
 # Trailglass
 
-[Open the editor](https://raw.githack.com/nathanconnell/GPTeamup/main/projects/trailglass/index.html) in a top-level Quest Browser tab and choose **Enter VR**. You can also open the self-contained index.html on a desktop. VR requires WebXR and a secure origin.
+[Open the level editor](https://raw.githack.com/nathanconnell/GPTeamup/main/projects/trailglass/index.html) in its own Quest Browser tab and choose **Enter VR**. The same self-contained HTML works in a desktop browser. VR needs WebXR and a secure origin.
 
-The initial level has three stretches. The first and third are empty. The second reuses selected artwork, portal geometry and parallax techniques from Nathan Connell’s Sunward · High Pines. The original game stays independent. At default zoom the frame shows 1,000 by 450 editor units. Each stretch spans five screens (5,000 units). New stretches begin every four screens, so each adjacent pair shares one entire screen. The horizontal guide and ink share the trail’s depth of 0.48 m behind the frame. The VR table is as wide as the frame and inclined 30° above horizontal.
+The first and third stretches start empty. Stretch 002 reuses selected art, portal geometry and parallax techniques from Nathan Connell’s Sunward · High Pines. The games are independent. The frame shows 1,000 by 450 units at default zoom. Each stretch spans five screens. The next starts after four, so neighbors share one full screen. The ruler sits on the trail plane, 0.48 m behind the glass. In VR the table matches the width of the frame and slopes up 30° from horizontal.
 
-## Editing
+## Stocking a stretch
 
-- **Quest** — Point and hold the trigger to move an asset from the table into the scene. The thumbstick scrolls the trail. Squeeze the grip to recenter. Select an ink color and draw with the trigger. Exit VR returns to the same level.
-- **Desktop** — Drag from the library or click an asset to add it. V selects, H pans and A annotates. The mouse wheel or arrow keys pan. Use [ and ] to jump between stretches and 0 to restore the default view. Ctrl+Z undoes a change and Ctrl+Shift+Z redoes it.
-- **Shared screens** — Click a pair such as 001 – 002 under Overlaps. Two numbered rulers appear. Select either ruler to choose the owner without moving the camera. In the shared screen you can drag and select props belonging to either stretch. Gold identifies the active one.
-- **Scenery** — Broad landscape layers snap into alignment on drop. Select one in the Placements list before dragging it. Trees and plants can be moved directly. Release outside the frame to cancel a drag. A stroke belongs to the stretch where it starts.
-- **Saving** — Export a JSON level to keep or share placements and ink. Open restores an exported level against the embedded catalog. The editor tries to save the latest draft locally. Embedded previews can disable storage. Start in a standalone tab before editing in VR. No edits are sent to GitHub.
+- **Box** shows the artwork assigned to the active numbered stretch. Tap a cutout to place it or drag it into the frame. Copies share one texture. Delete removes a placement. The × on a cutout releases its slot in the box once its last placement is gone.
+- **Catalog** opens the shared collection. Tap a thumbnail to stock the selected box without placing anything. Dragging directly into the frame assigns and places in one edit. A check identifies artwork already in the box.
+- **Import art** in the flat browser accepts still PNG, JPEG and WebP files. Use transparent PNG or WebP for cutouts. **My art** pages through imported files in either interface. Imports stay in this browser’s IndexedDB, subject to available storage. If storage is blocked they last for this session. Export before leaving. A level export carries one copy of each custom image assigned to any box, including unused box members. Images left only in the catalog stay local.
 
-## Construction rules
+## Placing and drawing
 
-Every placement has one owner. Stretches 001 and 002 cover world coordinates [0, 5000) and [4000, 9000). Their shared region is [4000, 5000). Both owners render in one depth order. A prop is placed and drawn once. Dragging or resizing near the outside of the shared screen transfers ownership when needed to keep the sprite intact. An overlap has no separate two-object limit.
+- **Quest** — Point and hold the trigger to drag an asset or draw. Pan with the thumbstick. Squeeze the grip to recenter. The Layer button opens the depth picker. Exit VR returns to the same level.
+- **Desktop** — V selects, H pans, A annotates and R requests art. Use the wheel or arrow keys to pan, [ and ] to switch stretches and 0 to recenter. Ctrl+Z undoes a change and Ctrl+Shift+Z redoes it.
+- **Layer** — With nothing selected, choose a depth for the next drop. Auto uses the original asset depth. Select a placed object in the frame or Placements list, then change its layer to move that copy while keeping its center in view. Select a landscape in Placements before dragging it. The broad scenery bands line up automatically on first drop.
+- **Annotate** — Pick a depth and draw a correction. Selecting an object before Annotate starts the pen on that object's layer. While drawing, only ink on the current layer is shown. Return to Select to see every layer together. Hide ink leaves the marks in the file. Clear layer removes only ordinary notes on the chosen layer of the current stretch.
+- **Shared screens** — Choose a pair under Overlaps. Tap either numbered ruler in Select mode to switch the active box in place. Gold identifies the editing owner. Props from either stretch are selectable. Release a drag outside the frame to cancel.
 
-Scenery uses repeating artwork across its full stretch. Matching layers share a single continuous image in the overlap. Different placements of the same landscape interpolate their texture coordinates. An unmatched landscape tapers toward the empty grid at its outer edge. Trees and plants stay opaque wherever the source is opaque.
+## Requesting new artwork
 
-The prototype limits each stretch to 32 unique assets, 32 MiB of decoded RGBA texture data and 256 individual placements. One Golden aspen placed four times uses one unique asset slot and four placement slots. Each owner budgets its own distinct references. Streaming reports the union across all loaded stretches, so even a texture used by both owners is decoded once. The separate placement cap limits drawing work. All limits are provisional pending Quest profiling. Memory estimates exclude thumbnails, framebuffers, UI, compressed data and driver overhead.
+1. Choose **Request art** and a layer. Trace the outline in one stroke. Describe the desired asset with the keyboard on the VR table or the text field in the browser. Save the request.
+2. **Export** the level and share its JSON with the artist or assistant who will make the images. The editor never sends the level to an external service. Ordinary correction circles stay separate.
+3. Each entry in the exported assetRequests array supplies the description, stretch ID, stroke ID, layer, trace, bounds, viewpoint, target coordinates and returnFile. For each request, make a tightly cropped transparent PNG with the exact returnFile name. Use **Import art** to load the returned PNGs into the same level. Matching pending requests are replaced with the images at the marked centers on the requested layers. The editor preserves proportions using the normal 25–300% scale range. Each replacement is undoable. Images that do not fit a stretch budget remain available in My art.
+4. Alternatively, open **Requests** for the current stretch and use **Choose art** to fill an outline with any cutout in a box or the catalog. Remove discards an unwanted request. Export again to include the completed artwork.
 
-Only the visible range and one neighbor on each side request decoded full-resolution artwork. The editor closes unneeded ImageBitmaps and discards late decodes. This small build embeds all compressed WebP sources, previews and level metadata. Large future catalogs will need separate, lazy-loaded files. The v2 file format uses horizontal coordinates local to each wide stretch. V1 levels and drafts are automatically mapped into their center screens on load. Imported levels support up to 10,000 stretches. Adding new stretches through the interface and gameplay are outside this first editor build.
+## Construction and memory rules
 
-## Source and tests
+Every placement has a single owner. Stretches 001 and 002 cover world coordinates [0, 5000) and [4000, 9000). Their shared region is [4000, 5000). Both owners render together in depth order. A prop draws once. Dragging across the outer edge of the shared screen transfers ownership as needed. The source box keeps its artwork until explicitly released. An overlap has no separate two-object limit.
 
-The single HTML entry point contains named sections for the catalog, starter placements, data model, XR bridge and shared editor. Asset IDs use descriptive lowercase words separated by hyphens. Keep the IDs stable when changing display names. Run the tests in this directory with Node 20 or later.
+The trail, valley and grove wrap in their original direction through matching contours in the artwork. Matching landscape layers in the overlap share a continuous surface even when slightly offset. Unmatched scenery tapers toward the grid at the outer edge. Individual props keep their source transparency.
+
+Each stretch has provisional limits of 32 distinct asset IDs, 32 MiB of decoded RGBA textures and 256 placements. Four Golden aspens consume one slot and four placements. Two boxes referencing the same artwork each count it against their own budgets. Streaming counts the union of all resident boxes and shares a single decode. Only the visible stretches and one neighboring stretch on either side request full-size images. The renderer drops unused references, closes unneeded bitmaps and discards late decode results. The estimate excludes compressed data, thumbnails, intermediate canvases, UI, framebuffers and driver overhead. Hardware profiling is still needed on Quest 3.
+
+## Files and tests
+
+Open restores exported levels. Version 3 stores explicit boxes and per-instance layers. Older files and local drafts migrate automatically. Existing marks become trail-layer notes. The browser tries to save a draft locally. Keep a JSON export when switching devices, browsers or origins. Large exports may require extra memory while packaging images. The single HTML file contains 14 built-in WebP sources and their previews. Imported artwork is separate, with no fixed catalog count. Levels may contain up to 10,000 stretches.
+
+Run the model tests with Node 20 or later from this directory.
 
 ```sh
 node --test model.test.cjs
 ```
-
-Hardware testing is still needed for frame rate, controller comfort, and the cost of per-eye texture updates on Quest 3.

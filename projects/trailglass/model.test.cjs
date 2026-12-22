@@ -8,8 +8,7 @@ const section = name => page.split('<script id="'+name+'"')[1].split('</script>'
 const createModel = Function(section('model-source') + '\nreturn createModel')();
 const catalog = [
   { id: 'small', width: 16, height: 32 },
-  { id: 'budget', width: 4096, height: 2048 },
-  { id: 'huge', width: 4096, height: 4096 }
+  { id: 'budget', width: 4096, height: 2048 }
 ];
 const starter = [{ asset: 'small', x: 500, y: 225 }];
 const setup = cb => createModel(catalog, starter, cb);
@@ -23,7 +22,7 @@ test('initial state, stats and isolated edits', () => {
   assert.equal(n, 1);
   assert.deepEqual(m.stats(1), {count:1, placements:2, bytes:2048, assets:['small']});
   m.move(id, 2, 4, 5);
-  assert.deepEqual(m.stretches[2].items[0], {x:4, y:5, scale:0.5, id, asset:'small'});
+  assert.deepEqual(m.stretches[2].items[0], {x:4, y:5, scale:0.5, layer:.48, offset:0, id, asset:'small'});
   m.undo();
   assert.equal(n, 3);
   assert.equal(m.stats(2).count, 0);
@@ -33,7 +32,8 @@ test('initial state, stats and isolated edits', () => {
   m.move(id, 2, 10, 15, 1.75);
   assert.equal(m.stretches[2].items[0].scale, 1.75);
   m.remove(id);
-  assert.equal(m.stats(2).count, 0);
+  assert.equal(m.stats(2).count, 1);
+  assert.equal(m.stats(2).placements, 0);
   m.undo();
   assert.ok(m.canRedo);
   m.place(1, 'small', 0, 0);
@@ -45,7 +45,7 @@ test('a failed transfer is atomic, count and decoded texture budgets are indepen
   assert.equal(m.stats(0).bytes, m.limits.bytes);
   const state = m.serialize();
   assert.throws(() => m.move(id, 1, 0, 0), /budget/);
-  assert.throws(() => m.place(2,'huge',20,20), /budget/);
+  assert.throws(() => m.assign(0, 'small'), /budget/);
   assert.equal(state, m.serialize());
   for (let i = 0; i < 256; i++) m.place(2,'small',0,0);
   assert.throws(() => m.place(2, 'small',0,0), /256/);
@@ -91,7 +91,7 @@ test('reject malformed imports, unknown assets, invalid placements and strokes',
   assert.throws(() => m.place(0, 'small', Infinity, 2));
   assert.throws(() => m.place(0, 'small', -1, 2));
   assert.throws(() => m.place(0, 'small', 5001, 2));
-  assert.throws(() => m.annotate(1, {color:'#ffee22',points:[[5001,4]]}));
+  assert.throws(() => m.annotate(1, {color:'#ffee22',points:[[100001,4]]}));
   assert.throws(() => m.annotate(1, {color:'#ffee22',points:[['3',NaN]]}));
   assert.throws(() => m.annotate(1, {color:'bogus',points:[[1,1]]}));
   assert.equal(saved, m.serialize());
@@ -122,7 +122,7 @@ test('window loads both owners in an overlap and one neighbor at either end', ()
   assert.deepEqual(m.window(13000, 14000),{visible:[],loaded:[]});
   assert.deepEqual(m.window(-100, 0),{visible:[],loaded:[]});
   const doc = JSON.parse(m.serialize());
-  doc.stretches = Array.from({length:10000}, (_, i) => ({id:String(i+1), items:[], strokes:[]}));
+  doc.stretches = Array.from({length:10000}, (_, i) => ({id:String(i+1), box:[], items:[], strokes:[]}));
   m.restore(JSON.stringify(doc));
   assert.deepEqual(m.window(32004000,32005000), {visible:[8000,8001],loaded:[7999,8000,8001,8002]});
 });
@@ -155,7 +155,7 @@ test('v1 migration preserves the center view of props, scenery and annotations',
   }
   assert.deepEqual(migrated.strokes[0].points,[[1500,2],[2000,10],[3500,225]]);
   const state=copy.serialize();
-  assert.equal(JSON.parse(state).version,2);
+  assert.equal(JSON.parse(state).version,3);
   copy.restore(state);
   assert.equal(copy.serialize(),state);
   doc.stretches[0].items[0].x=1501;
@@ -164,22 +164,235 @@ test('v1 migration preserves the center view of props, scenery and annotations',
   doc.stretches[0].strokes[0].points[0][0]=-501;
   assert.throws(()=>copy.restore(JSON.stringify(doc)));
   assert.equal(copy.serialize(),state);
-  assert.equal(copy.place(0,'golden-aspen',5000,200),'item-15');
+  assert.equal(copy.place(0,'golden-aspen',5000,200),'item-'+(starter.length+1));
 });
 
 test('bundled starter and independent catalog', () => {
   const catalog = JSON.parse(section('catalog')), starter = JSON.parse(section('starter'));
   const m = createModel(catalog, starter);
   assert.equal(new Set(catalog.map(a=>a.id)).size, catalog.length);
-  assert.equal(catalog.length,14);
+  assert(catalog.length >= 14);
   for(const asset of catalog) {
-    assert.match(asset.id,/^[a-z]+(?:-[a-z]+)*$/);
+    assert.match(asset.id,/^[A-Za-z0-9_-]{1,96}$/);
     assert.match(asset.src,/^data:image\/webp;base64,/);
     assert.match(asset.thumb,/^data:image\/webp;base64,/);
   }
-  assert.deepEqual(m.stretches.map(s=>s.items.length),[0,14,0]);
+  assert.deepEqual(m.stretches.map(s=>s.items.length),[0,starter.length,0]);
   assert(m.stats(1).bytes < m.limits.bytes);
   const before=m.stats(1).bytes;
   m.place(1,'wild-poppies',500,320);
   assert.equal(m.stats(1).bytes,before);
+});
+
+test('v2 preserves strokes and placements, deriving each stretch box from its own items', () => {
+  const art = JSON.parse(section('catalog'));
+  const m = createModel(art, []);
+  const stroke = {color:'#f71717', points:[[1,100],[5,98],[9,101],[1,100]]};
+  const tree = {asset:'golden-aspen',x:4950,y:200,scale:1.5};
+  const doc = {format:'trailglass',version:2,stretches:[
+    {id:'001',items:[],strokes:[]},
+    {id:'002',items:[{...tree,id:'item-3'},{...tree,id:'item-7',x:4770}],strokes:[stroke,stroke]},
+    {id:'003',items:[{id:'item-22',asset:'wild-poppies',x:10,y:105,scale:.5}],strokes:[stroke]}
+  ]};
+  m.restore(JSON.stringify(doc));
+  assert.deepEqual(m.stretches.map(s=>s.box),[[],['golden-aspen'],['wild-poppies']]);
+  const ids = new Set();
+  for (const [i,s] of m.stretches.entries()) {
+    assert.deepEqual(s.items.map(({layer,offset,...o})=>o),doc.stretches[i].items);
+    for (const o of s.items) {
+      assert.equal(o.layer,art.find(a=>a.id===o.asset).depth);
+      assert.equal(o.offset,0);
+    }
+    assert.deepEqual(s.strokes.map(({points,color})=>({points,color})),doc.stretches[i].strokes);
+    for(const d of s.strokes) {
+      assert.equal(d.layer,.48);
+      assert.equal(d.type,'note');
+      assert(!ids.has(d.id));
+      ids.add(d.id);
+    }
+  }
+  const v3 = m.serialize();
+  m.restore(v3);
+  assert.equal(m.serialize(),v3);
+  assert.equal(m.place(0,tree.asset,300,5),'item-23');
+  assert(!ids.has(m.annotate(0,stroke)));
+});
+
+test('asset boxes persist independently of placements, share resident memory and undo atomically', () => {
+  let changes=0;
+  const m=setup(()=>changes++);
+  assert.deepEqual(m.stretches.map(s=>s.box),[[],['small'],[]]);
+  m.assign(0,'small');
+  m.assign(0,'small');
+  assert.equal(changes,1);
+  assert.deepEqual(m.stats(0),{count:1,assets:['small'],placements:0,bytes:2048});
+  assert.deepEqual(m.residentStats([0,1,2,1]),{count:1,assets:['small'],placements:1,bytes:2048});
+  assert.throws(()=>m.unassign(1,'small'),/placements/);
+  assert.throws(()=>m.assign(0,'bogus'),/missing/);
+  assert.throws(()=>m.stretches[0].box.push('budget'));
+  m.stats(0).assets.push('budget');
+  assert.deepEqual(m.stretches[0].box,['small']);
+  const initial=m.serialize();
+  m.move('item-1',2,15,5);
+  assert.deepEqual(m.stretches.map(s=>s.box),[['small'],['small'],['small']]);
+  assert.deepEqual(m.stretches.map(s=>s.items.length),[0,0,1]);
+  m.undo();
+  assert.equal(m.serialize(),initial);
+  m.redo();
+  m.unassign(1,'small');
+  assert.deepEqual(m.stretches[1].box,[]);
+  m.undo();
+  assert.deepEqual(m.stretches[1].box,['small']);
+  m.redo();
+  m.remove('item-1');
+  const saved=m.serialize();
+  m.restore(saved);
+  assert.deepEqual(m.stretches.map(s=>s.box),[['small'],[],['small']]);
+  assert.equal(m.residentStats([0,1,2]).placements,0);
+  m.unassign(0,'small');
+  m.assign(0,'budget');
+  assert.throws(()=>m.assign(0,'small'),/budget/);
+  assert.equal(m.stats(0).bytes,m.limits.bytes);
+});
+
+test('runtime registration validates and snapshots metadata without loading a stretch', () => {
+  const m=setup();
+  const custom={id:'silver_Oak-3',width:300,height:600,depth:1.42};
+  assert(!m.available(custom.id));
+  assert.equal(m.register(custom),custom.id);
+  assert(m.available(custom.id));
+  assert(!m.canUndo);
+  assert.deepEqual(m.stretches.map(s=>s.box),[[],['small'],[]]);
+  assert.throws(()=>m.register(custom),/already/);
+  assert.throws(()=>m.register({...custom,id:'small'}),/already/);
+  for (const id of ['','../../test','x.y','привет','name with spaces','x'.repeat(97),null]) {
+    assert.throws(()=>m.register({...custom,id}),/ID/);
+  }
+  for(const patch of [{width:0},{height:-1},{height:.1},{height:8193},{width:Infinity},
+    {width:'40'},{depth:0},{depth:201},{depth:NaN},{width:4096,height:4096}]) {
+    assert.throws(()=>m.register({...custom,...patch,id:'bad'}));
+    assert(!m.available('bad'));
+  }
+  const copy=setup();
+  copy.register(custom);
+  custom.width=5;
+  custom.depth=8;
+  m.place(0,custom.id,4,5);
+  assert.equal(m.stretches[0].items[0].layer,1.42);
+  assert.equal(m.stats(0).bytes,300*600*4);
+  copy.restore(m.serialize());
+  assert.equal(copy.serialize(),m.serialize());
+  assert.throws(()=>setup().restore(m.serialize()),/missing/);
+  for(let j=0;j<1000;j++)m.register({id:'extra-'+j,width:2,height:2});
+  for(let j=0;j<32;j++)m.assign(2,'extra-'+j);
+  assert.throws(()=>m.assign(2,'extra-33'),/32 distinct/);
+  assert.equal(m.stats(2).placements,0);
+  assert.equal(m.stats(2).bytes,32*2*2*4);
+});
+
+test('changing and transferring layers preserves scale, anchor and layer offset', () => {
+  const m=setup();
+  const id=m.place(0,'small',10,1,.5,160,-999);
+  assert.deepEqual(m.stretches[0].items[0],{id,asset:'small',x:10,y:1,scale:.5,layer:160,offset:-999});
+  m.move(id,0,10,1,undefined,.04);
+  assert.equal(m.stretches[0].items[0].layer,.04);
+  m.undo();
+  assert.equal(m.stretches[0].items[0].layer,160);
+  m.redo();
+  m.move(id,0,10,1,undefined,undefined,10000);
+  m.move(id,2,4120,15,1.7);
+  assert.deepEqual(m.stretches[2].items[0],{id,asset:'small',x:4120,y:15,scale:1.7,layer:.04,offset:10000});
+  const state=m.serialize();
+  for(const bad of [null,NaN,'1',0,.039,200.001,Infinity]){
+    assert.throws(()=>m.move(id,2,3,3,1,bad),/layer/);
+    assert.throws(()=>m.place(0,'small',1,1,1,bad),/layer/);
+    assert.throws(()=>m.annotate(0,{points:[[1,1]],color:'#001122',layer:bad}),/layer/);
+  }
+  for(const bad of [null,NaN,'9',-10001,10001,Infinity]) {
+    assert.throws(()=>m.move(id,2,3,3,1,1,bad),/offset/);
+    assert.throws(()=>m.place(0,'small',1,1,1,200,bad),/offset/);
+  }
+  assert.equal(m.serialize(),state);
+  m.restore(state);
+  assert.equal(m.serialize(),state);
+});
+
+test('notes and asset requests carry separate layers, stable IDs, bounds and camera context', () => {
+  const m=setup();
+  const note={color:'#f47211',points:[[-100000,-10000],[100000,10000]]};
+  const first=m.annotate(0,note);
+  const second=m.annotate(0,{...note,layer:160});
+  const req={type:'asset',prompt:'Create a white water lily',layer:160,points:[[-45,2],[6001,-2],[0,1050]],
+    color:'#f0aaaa',view:{cam:4450,cy:110,zoom:1.5,eye:[.2,1,-.65]}};
+  const id=m.annotate(0,req);
+  const saved=m.serialize();
+  const expected={id,stretchId:'001',...req,bounds:{x:-45,y:-2,width:6046,height:1052}};
+  assert.deepEqual(JSON.parse(saved).assetRequests,[expected]);
+  req.view.eye[0]=9;
+  req.points[0][0]=0;
+  assert.equal(m.serialize(),saved);
+  m.restore(saved);
+  assert.equal(m.serialize(),saved);
+  m.clearInk(0,160);
+  assert.deepEqual(m.stretches[0].strokes.map(o=>o.id),[first,id]);
+  m.clearInk(0);
+  assert.deepEqual(m.stretches[0].strokes.map(o=>o.id),[id]);
+  m.removeStroke(0,id);
+  assert.deepEqual(JSON.parse(m.serialize()).assetRequests,[]);
+  m.undo();
+  assert.deepEqual(m.stretches[0].strokes.map(o=>o.id),[id]);
+  const another=m.annotate(0,note);
+  assert(![first,second,id].includes(another));
+  const before=m.serialize();
+  for(const patch of [{type:'other'},{prompt:''},{prompt:' '},{prompt:null},{prompt:'x'.repeat(2049)},
+    {view:{}},{view:{...req.view,eye:[0,'50',2]}},{view:{...req.view,zoom:0}},
+    {points:[[-100001,0]]},{points:[[0,10001]]}]){
+    assert.throws(()=>m.annotate(1,{...req,...patch}));
+  }
+  assert.equal(m.serialize(),before);
+});
+
+test('fulfilling an asset request is a single undoable transaction including its texture budget', () => {
+  const m=setup();
+  const note={color:'#00ffaa',points:[[0,0]]};
+  const id=m.annotate(0,{...note,layer:1.8,type:'asset',prompt:'Paint a tree'});
+  const other=m.annotate(0,note);
+  const before=m.serialize();
+  assert.throws(()=>m.fulfill(0,other,'small',5,5),/request/);
+  assert.throws(()=>m.fulfill(1,id,'small',5,5),/request/);
+  assert.throws(()=>m.fulfill(0,id,'missing',5,5),/missing/);
+  assert.equal(m.serialize(),before);
+  m.assign(0,'budget');
+  const full=m.serialize();
+  assert.throws(()=>m.fulfill(0,id,'small',5,5),/budget/);
+  assert.equal(m.serialize(),full);
+  m.undo();
+  const item=m.fulfill(0,id,'small',31,40,1.3,undefined,10);
+  assert.deepEqual(m.stretches[0].box,['small']);
+  assert.deepEqual(m.stretches[0].items,[{id:item,asset:'small',x:31,y:40,scale:1.3,layer:1.8,offset:10}]);
+  assert.deepEqual(m.stretches[0].strokes.map(o=>o.id),[other]);
+  const after=m.serialize();
+  assert.deepEqual(JSON.parse(after).assetRequests,[]);
+  m.undo();
+  assert.equal(m.serialize(),before);
+  m.redo();
+  assert.equal(m.serialize(),after);
+});
+
+test('invalid v3 restores preserve the current project and history', () => {
+  const m=setup();
+  m.annotate(0,{color:'#5577aa',points:[[0,20]]});
+  const state=m.serialize();
+  for(const edit of [
+    s=>{delete s[1].box;},s=>{s[1].box=[];},s=>s[1].box.push('small'),
+    s=>s[1].box.push('budget'),s=>s[0].box.push('missing'),
+    s=>{s[1].items[0].layer=300;},s=>{s[1].items[0].offset=Infinity;},
+    s=>{s[1].strokes=s[0].strokes;},s=>{delete s[0].strokes[0].id;}
+  ]){
+    const doc=JSON.parse(state);
+    edit(doc.stretches);
+    assert.throws(()=>m.restore(JSON.stringify(doc)));
+    assert.equal(m.serialize(),state);
+    assert(m.canUndo);
+  }
 });
