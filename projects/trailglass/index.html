@@ -77,7 +77,11 @@ h2{font-size:17px;letter-spacing:-.4px;font-weight:600}
 #remove{color:#f4ab91;margin-left:auto}
 #neighbors{border-top:1px solid var(--line);padding:14px 18px 13px}
 #neighbors .caption{padding:0 0 7px}
-#total{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+#overlapNav,#overlaps{display:flex;align-items:center;justify-content:space-between;gap:5px}
+#overlapNav{margin-top:7px;font-size:12px;color:var(--muted)}
+#overlaps button{font-size:12px;font-variant-numeric:tabular-nums;background-color:#1e292e;border-color:#3c4b51;padding:0 8px;min-height:29px}
+#overlaps button.active{color:var(--gold);border-color:#84603b;background:#372e24}
+#placementCount,#total{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .stream{padding:0 6px;min-height:27px;width:calc(100% + 12px);margin:0 -6px;display:grid;grid-template-columns:1fr 1fr auto;font-size:12px;text-align:left;color:#b3bec4;font-weight:400}
 .stream.current{color:var(--gold)}
 .stream span:nth-child(2){text-align:center}
@@ -124,7 +128,7 @@ main.shell{gap:14px;padding-top:14px;padding-bottom:12px}
 #info{padding:10px 14px}.title{margin-bottom:8px}
 #neighbors{padding:8px 14px}.caption{padding:10px 14px 6px}
 #neighbors .caption{padding-bottom:3px}.stream{min-height:24px}
-#workspace aside{min-height:394px}
+#workspace aside{min-height:438px}
 }
 @media(max-width:930px){
 #workspace{display:contents}
@@ -177,12 +181,12 @@ header .row{height:58px}.brand{font-size:22px;gap:6px}.brand svg{width:30px;heig
 </section>
 <aside aria-label="Stretch inspector"><div id="inspector">
 <div id="info"><div class="title"><button id="prev" class="icon" aria-label="Previous stretch" data-icon="left"></button><h2 id="current"></h2><button id="next" class="icon" aria-label="Next stretch" data-icon="right"></button></div>
-<div class="usage"><span>Assets</span><b id="count"></b></div><div class="meter"><i id="countBar"></i></div>
+<div class="usage"><span>Unique assets</span><b id="count"></b></div><div class="meter"><i id="countBar"></i></div>
 <div class="usage"><span>Textures</span><b id="size"></b></div><div class="meter"><i id="bytesBar"></i></div></div>
-<div id="layers"><div class="caption" data-icon="layers"><h3>Placed assets</h3></div><div id="layerList"></div>
+<div id="layers"><div class="caption" data-icon="layers"><h3>Placements</h3><span id="placementCount"></span></div><div id="layerList"></div>
 <div id="selection" hidden>Size <button class="icon" id="shrink" aria-label="Shrink asset" data-icon="minus"></button><span id="scale"></span><button class="icon" id="grow" aria-label="Enlarge asset" data-icon="plus"></button><button class="icon" id="remove" data-icon="trash" aria-label="Delete selected asset" title="Delete selected asset"></button></div>
 </div>
-<div id="neighbors"><div class="caption" data-icon="chip"><h3>Streaming</h3><span id="total"></span></div><div id="streams"></div></div>
+<div id="neighbors"><div class="caption" data-icon="chip"><h3>Streaming</h3><span id="total"></span></div><div id="streams"></div><div id="overlapNav">Overlaps<div id="overlaps"></div></div></div>
 </div></aside></div>
 <section class="shelf" aria-label="Asset library">
 <div class="library"><h2 data-icon="grid">Asset library</h2><span class="sep"></span><div class="filters" id="filters"></div><div class="pager"><span id="shelfInfo"></span><button id="back" class="icon" data-icon="left" aria-label="Previous assets"></button><button id="forward" class="icon" data-icon="right" aria-label="Next assets"></button></div></div>
@@ -193,46 +197,58 @@ header .row{height:58px}.brand{font-size:22px;gap:6px}.brand svg{width:30px;heig
 <script id="model-source">
 // All artwork stays in the catalog. Level files contain placements and drawing coordinates.
 function createModel(catalog, starter, onChange = () => {}) {
-  const limits = Object.freeze({ items: 32, bytes: 32 * 1024 * 1024 });
+  const limits = Object.freeze({ assets: 32, placements: 256, bytes: 32 * 1024 * 1024 });
+  const width = 5000, overlap = 1000;
+  const layout = Object.freeze({ width, overlap, stride: width - overlap, center: width / 2 });
+  const legacyOffset = layout.center - 500;
+  // Legacy props were positioned in the opening at the center camera pose. V2
+  // stores the corresponding trail coordinate and projects it by layer depth.
+  const legacyScale = new Map(catalog.map(a => [a.id,
+    a.kind === 'tree' || a.kind === 'plant' ? (1.5 + (a.depth ?? .48)) / 1.98 : 1]));
   const textures = new Map(catalog.map(a => [a.id, a.width * a.height * 4]));
   const past = [], future = [];
   const freeze = Object.freeze;
   const validId = s => typeof s === 'string' && /^[A-Za-z0-9_-]{1,96}$/.test(s);
   const inRange = (x, lo, hi) => Number.isFinite(x) && x >= lo && x <= hi;
-  const pointOK = (x, y) => inRange(x, -500, 1500) && inRange(y, -500, 950);
+  const pointOK = (x, y, legacy) => inRange(y, -500, 950)
+    && (legacy ? inRange(x, -500, 1500) : inRange(x, 0, layout.width));
   let nextId = 1;
   function requireValid(condition, error) {
     if (!condition) throw new Error(error);
   }
-  function item({ id, asset, x, y, scale = 1 } = {}) {
+  function item({ id, asset, x, y, scale = 1 } = {}, legacy = false) {
     requireValid(validId(id), 'A placement needs a valid ID.');
     requireValid(textures.has(asset), 'This asset is missing from the Trailglass catalog.');
-    requireValid(pointOK(x, y), 'Place the asset closer to the stretch.');
+    requireValid(pointOK(x, y, legacy), 'Place the asset inside the stretch.');
     requireValid(inRange(scale, 0.25, 3), 'Scale must be between 25% and 300%.');
+    if (legacy) x = layout.center + (x - 500) * legacyScale.get(asset);
     return freeze({ id, asset, x, y, scale });
   }
-  function ink(stroke) {
+  function ink(stroke, legacy = false) {
     requireValid(stroke && typeof stroke.color === 'string' && /^#[0-9a-f]{6}$/i.test(stroke.color),
       'Choose a valid pen color.');
     requireValid(Array.isArray(stroke.points) && stroke.points.length, 'The drawing has no points.');
     const points = stroke.points.map(pair => {
-      requireValid(Array.isArray(pair) && pair.length === 2 && pointOK(...pair), 'Invalid drawing coordinates.');
-      return freeze([pair[0], pair[1]]);
+      requireValid(Array.isArray(pair) && pair.length === 2 && pointOK(pair[0], pair[1], legacy), 'Invalid drawing coordinates.');
+      return freeze([legacy ? pair[0] + legacyOffset : pair[0], pair[1]]);
     });
     return freeze({ color: stroke.color, points: freeze(points) });
   }
   function summarize(items) {
     const assets = [...new Set(items.map(o => o.asset))];
-    return { count: items.length, assets, bytes: assets.reduce((n, key) => n + textures.get(key), 0) };
+    return { count: assets.length, placements: items.length, assets,
+      bytes: assets.reduce((n, key) => n + textures.get(key), 0) };
   }
   function stretch(id, items, strokes) {
-    requireValid(items.length <= limits.items, 'Stretch ' + id + ' can hold up to 32 placements.');
-    requireValid(summarize(items).bytes <= limits.bytes, 'Stretch ' + id + ' exceeds its 32 MiB texture budget.');
+    requireValid(items.length <= limits.placements, 'Stretch ' + id + ' can hold up to ' + limits.placements + ' placements.');
+    const stats = summarize(items);
+    requireValid(stats.count <= limits.assets, 'Stretch ' + id + ' can hold up to ' + limits.assets + ' distinct assets.');
+    requireValid(stats.bytes <= limits.bytes, 'Stretch ' + id + ' exceeds its 32 MiB texture budget.');
     return freeze({ id, items: freeze(items), strokes: freeze(strokes) });
   }
   let stretches = freeze([
     stretch('001', [], []),
-    stretch('002', starter.map(o => item({ ...o, id: 'item-' + nextId++ })), []),
+    stretch('002', starter.map(o => item({ ...o, id: 'item-' + nextId++ }, true)), []),
     stretch('003', [], [])
   ]);
   const at = i => {
@@ -267,8 +283,10 @@ function createModel(catalog, starter, onChange = () => {}) {
     let doc;
     try { doc = JSON.parse(text); }
     catch { throw new Error('This file is not valid JSON.'); }
-    requireValid(doc?.format === 'trailglass' && doc.version === 1 && Array.isArray(doc.stretches),
-      'Open a Trailglass version 1 level file.');
+    requireValid(doc?.format === 'trailglass' && [1, 2].includes(doc.version) && Array.isArray(doc.stretches),
+      'Open a Trailglass version 1 or 2 level file.');
+    const legacy = doc.version === 1;
+    const placementLimit = legacy ? 32 : limits.placements;
     requireValid(inRange(doc.stretches.length, 1, 10000), 'A level must contain 1 to 10,000 stretches.');
     const seen = new Set(), ids = new Set();
     let serial = 1;
@@ -276,14 +294,14 @@ function createModel(catalog, starter, onChange = () => {}) {
       requireValid(s && validId(s.id) && !seen.has(s.id), 'Stretch IDs must be unique.');
       seen.add(s.id);
       requireValid(Array.isArray(s.items) && Array.isArray(s.strokes), 'A stretch is missing placements or drawings.');
-      requireValid(s.items.length <= limits.items, 'A stretch contains more than 32 placements.');
+      requireValid(s.items.length <= placementLimit, 'A stretch contains more than ' + placementLimit + ' placements.');
       const items = s.items.map(o => {
         requireValid(o && validId(o.id) && !ids.has(o.id), 'Each placement needs a unique ID.');
         ids.add(o.id);
         if (/^item-\d{1,12}$/.test(o.id)) serial = Math.max(serial, 1 + Number(o.id.slice(5)));
-        return item(o);
+        return item(o, legacy);
       });
-      return stretch(s.id, items, s.strokes.map(ink));
+      return stretch(s.id, items, s.strokes.map(stroke => ink(stroke, legacy)));
     });
     stretches = freeze(next);
     nextId = serial;
@@ -291,11 +309,22 @@ function createModel(catalog, starter, onChange = () => {}) {
     onChange();
   }
   return {
-    limits,
+    limits, layout,
     get stretches() { return stretches; },
     get canUndo() { return past.length > 0; },
     get canRedo() { return future.length > 0; },
     stats(i) { return summarize(at(i).items); },
+    // One placement has one owner even when it appears on two stretch guides.
+    residentStats(indices) { return summarize([...new Set(indices)].flatMap(i => at(i).items)); },
+    owner(worldX, preferredIndex) {
+      requireValid(Number.isFinite(worldX), 'Choose a position in the level.');
+      if (Number.isInteger(preferredIndex) && preferredIndex >= 0 && preferredIndex < stretches.length) {
+        const localX = worldX - preferredIndex * layout.stride;
+        if (localX >= 0 && localX < layout.width) return preferredIndex;
+      }
+      const nearest = Math.round((worldX - layout.center) / layout.stride);
+      return Math.max(0, Math.min(stretches.length - 1, nearest));
+    },
     place(i, asset, x, y, scale = 1) {
       const s = at(i);
       const o = item({ id: 'item-' + nextId++, asset, x, y, scale });
@@ -322,14 +351,14 @@ function createModel(catalog, starter, onChange = () => {}) {
     clearInk(i) { if (at(i).strokes.length) commit([i, null, []]); },
     undo() { historyStep(past, future); },
     redo() { historyStep(future, past); },
-    serialize() { return JSON.stringify({ format: 'trailglass', version: 1, stretches }); },
+    serialize() { return JSON.stringify({ format: 'trailglass', version: 2, stretches }); },
     restore,
     window(xMin, xMax) {
       // Half-open world coordinates [xMin, xMax). A shared endpoint is not a visible surface.
       const visible = [], loaded = [];
       if (!Number.isFinite(xMin) || !Number.isFinite(xMax) || xMin >= xMax) return { visible, loaded };
-      const start = Math.max(0, Math.floor(xMin / 1000));
-      const end = Math.min(stretches.length, Math.ceil(xMax / 1000));
+      const start = Math.max(0, Math.floor((xMin - layout.width) / layout.stride) + 1);
+      const end = Math.min(stretches.length, Math.ceil(xMax / layout.stride));
       if (end > start) {
         for (let i = start; i < end; i++) visible.push(i);
         for (let i = Math.max(0, start - 1); i < Math.min(stretches.length, end + 1); i++) loaded.push(i);
@@ -660,14 +689,15 @@ const categories = {all:'All',tree:'Trees',plant:'Plants',scenery:'Scenery'};
 const model = createModel(catalog,starter,changed);
 const loaded = new Map(), thumbs = new Map();
 const storageKey='trailglass.draft.v1';
-let cam=1500, cy=225, zoom=1, focus=1, mode='select', ink=palette.Coral, selected=null;
+const {width:span,overlap,stride,center}=model.layout;
+let pinned=null, cam=stride+center, cy=225, zoom=1, focus=1, mode='select', ink=palette.Coral, selected=null;
 let head=[0,0,0], immersive=false, gesture=null, space=false, version=0, tableVersion=0;
 let world={loaded:[],visible:[]}, refreshId=0, hint='', noticeTimer, dirty=false, saveTimer;
 let filter='all', page=0, pageSize=8, tablePage=0, listPage=0, tableTargets=[], hoverKey='';
 const stretch = () => model.stretches[focus];
 const picked = () => stretch().items.find(o=>o.id===selected);
 const filtered = () => library.filter(a=>filter==='all'||a.kind===filter);
-const totalWidth = () => model.stretches.length*1000;
+const totalWidth = () => model.stretches.length*stride+overlap;
 const sorted = i => model.stretches[i].items.slice().sort((a,b)=>byId.get(b.asset).depth-byId.get(a.asset).depth);
 function notifyEditor(s) {
   clearTimeout(noticeTimer);
@@ -741,11 +771,13 @@ function memory(){
   }
   return mib(bytes)+' MiB';
 }
+// Stretch extents overlap in path coordinates. Focus is the editing owner.
 function sync(force=false) {
   const prev=focus;
-  focus=clamp(Math.floor(cam/1000),0,model.stretches.length-1);
-  if(prev!==focus){selected=null;listPage=0;}
   const next=model.window(cam-500/zoom,cam+500/zoom);
+  if(pinned!==null&&!next.visible.includes(pinned))pinned=null;
+  focus=pinned??model.owner(cam);
+  if(prev!==focus){selected=null;listPage=0;}
   const different=String(next.visible)!==String(world.visible);
   world=next;
   if(force||different) stream();
@@ -757,37 +789,55 @@ function pan(delta,vertical=0) {
   cam=clamp(cam+delta/zoom,half,totalWidth()-half);
   const v=Math.max(0,225-225/zoom);
   cy=clamp(cy+vertical/zoom,225-v,225+v);
+  if(delta && pinned!==null && model.owner(cam,pinned)!==pinned)pinned=null;
   sync();
 }
 function go(i) {
   if(i<0||i>=model.stretches.length) return;
-  zoom=1; cy=225; cam=i*1000+500; selected=null; listPage=0;
+  zoom=1; cy=225; cam=i*stride+center; selected=null; listPage=0;pinned=null;
   sync(true);
 }
+function jumpOverlap(left) {
+  if(left<0||left>=model.stretches.length-1)return;
+  zoom=1;cy=225;cam=(left+1)*stride+overlap/2;
+  selected=null;listPage=0;
+  pinned=focus===left+1?left+1:left;
+  sync(true);
+}
+function editHere(i) {
+  if(i<0||i>=model.stretches.length)return;
+  pinned=i;focus=i;selected=null;listPage=0;
+  updateUI();sceneDirty();
+}
 function magnify(d) {
-  if(!d){go(focus);return;}
-  zoom=clamp(round(zoom+d),.6,2.4);
+  zoom=d?clamp(round(zoom+d),.6,2.4):1;
   pan(0);updateUI();
 }
 const pathDepth=.48;
+const travel=depth=>(1.5+pathDepth)/(1.5+depth);
 function plane(i,depth,eye=head) {
-  // Ray through the portal, with the trail as the common horizontal ruler.
   const [ex,ey,ez]=eye, distance=Math.max(.52,1.5+ez);
   const k=zoom*(1+depth/1.5)/(1+depth/distance);
-  const fraction=depth/(distance+depth), speed=(1.5+pathDepth)/(1.5+depth);
-  return {k,x:500+((i*1000+500-cam)*speed-500)*k+ex*fraction/.0016,
+  const fraction=depth/(distance+depth), sx=k*travel(depth);
+  return {k,sx,x:500+(i*stride-cam)*sx+ex*fraction/.0016,
     y:225-cy*k-(ey+(immersive ? .065 : 0))*fraction/.0016};
 }
-function region(x,y) {
+function region(x,y,preferred=focus) {
   const t=plane(0,pathDepth);
-  const n=Math.floor((x-t.x)/(1000*t.k));
-  if(n<0||n>=model.stretches.length) return null;
-  return {i:n,x:(x-t.x)/t.k-n*1000,y:(y-t.y)/t.k};
+  const pos=(x-t.x)/t.k;
+  if(pos<0||pos>=totalWidth())return null;
+  const i=model.owner(pos,preferred);
+  return {i,x:pos-i*stride,y:(y-t.y)/t.k};
 }
 function box(o,i,eye) {
   const a=byId.get(o.asset), t=plane(i,a.depth,eye);
   const w=a.w*t.k*o.scale,h=a.h*t.k*o.scale;
-  return {x:t.x+o.x*t.k-w/2,y:t.y+o.y*t.k-h/2,w,h};
+  // Scenery repeats with a common phase, so the same mountain or path on
+  // either side can join without a second sun, gap or visible restart.
+  const x=a.kind==='scenery'
+    ? t.x+((1-i)*stride+center)*t.sx+(o.x-center)*t.k
+    : t.x+o.x*t.sx;
+  return {x:x-w/2,y:t.y+o.y*t.k-h/2,w,h};
 }
 function rectangle(g,x,y,w,h,color,r=7,stroke) {
   g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=color;g.fill();
@@ -801,67 +851,210 @@ function drawInk(g,s,t) {
   g.lineCap=g.lineJoin='round';g.strokeStyle='#0b11185e';g.lineWidth=5*t.k;g.stroke();
   g.strokeStyle=s.color;g.lineWidth=3.1*t.k;g.stroke();
 }
-function guide(g,i,t) {
-  const l=t.x+12*t.k, r=t.x+988*t.k, y=t.y+28*t.k;
-  const left=Math.max(0,l),right=Math.min(1000,r);
-  if(right<left) return;
-  const label='STRETCH  '+model.stretches[i].id;
-  g.save();g.lineWidth=1.7;g.lineCap='round';g.strokeStyle='#ffe4a7';
+// The path owns the ruler and ink. Two stacked rulers make either editing
+// owner selectable without moving the camera while a join is on screen.
+function guides(eye) {
+  const rows=[];
+  for(const i of world.loaded) {
+    const t=plane(i,pathDepth,eye),left=t.x,right=left+span*t.k;
+    const l=Math.max(0,left),r=Math.min(1000,right);
+    if(r-l>0)rows.push({i,t,l,r,left,right});
+  }
+  for(const [j,row] of rows.entries()) {
+    row.y=clamp(row.t.y+28*row.t.k,20,rows.length>1?50:65)+j*34;
+    row.x=(row.l+row.r)/2;
+  }
+  return rows;
+}
+function drawGuide(g,{i,t,l,r,left,right,x,y}) {
+  const active=i===focus, color=active?'#ffe4a7':'#b0f3df';
+  g.save();g.lineWidth=1.6;g.lineCap='round';g.strokeStyle=color;
   g.shadowColor='#120e0d';g.shadowBlur=5;g.shadowOffsetY=2;
   g.beginPath();g.moveTo(l,y);g.lineTo(r,y);
-  for(const x of [l,r]){g.moveTo(x,y-9);g.lineTo(x,y+9);}
+  // Small ticks divide the five-screen ruler. Tall ticks mark its true ends.
+  for(let j=0;j<=span;j+=1000){
+    const at=left+j*t.k, h=(j===0||j===span)?11:4;
+    const edge=at+(j===0?2:j===span?-2:0);
+    if(edge<0||edge>1000)continue;
+    g.moveTo(edge,y-h);g.lineTo(edge,y+h);
+  }
   g.stroke();g.shadowBlur=0;g.shadowOffsetY=0;
-  if(right-left>=135){
-    const x=(left+right)/2;
-    rectangle(g,x-71,y-14,142,28,'#172023f5',5,'#edc384');
-    g.font='bold 13px system-ui';g.fillStyle='#ffdfa9';g.textBaseline='middle';g.textAlign='center';
-    g.fillText(label,x,y+.5,126);
+  if(r-l>=144){
+    rectangle(g,x-71,y-14,142,28,active?'#172023fa':'#143433f7',5,color);
+    g.font='bold 13px system-ui';g.fillStyle=color;g.textBaseline='middle';g.textAlign='center';
+    g.fillText('STRETCH  '+model.stretches[i].id,x,y+.5,126);
   }
   g.restore();
+}
+function sceneEntries(eye) {
+  const entries=[], moving=gesture?.kind==='asset'&&gesture.preview;
+  for(const i of world.loaded) {
+    const t=plane(i,pathDepth,eye);
+    const left=t.x,right=t.x+span*t.k;
+    if(right<=-650||left>=1650)continue;
+    const rows=model.stretches[i].items;
+    const append=o=>{
+      const a=byId.get(o.asset), b=box(o,i,eye);
+      if(b.y>450||b.y+b.h<0)return;
+      if(a.kind==='scenery'&&(right<=0||left>=1000))return;
+      if(a.kind!=='scenery'&&(b.x>1000||b.x+b.w<0))return;
+      entries.push({o,i,a,b,left,right,ghost:o===moving});
+    };
+    for(const o of rows) if(!moving||o.id!==gesture.id)append(o);
+    if(moving&&moving.i===i)append(moving);
+  }
+  return entries.sort((a,b)=>b.a.depth-a.a.depth);
+}
+// Mirrored terrain is drawn only for tiles intersecting this eye. Its transforms
+// share a world origin so matching scenery can pass through a join in one draw.
+// Match the trail near its shallowest slopes, so a mirrored continuation
+// rolls over a crest instead of coming to a sharp point partway up the hill.
+function repeatFrame(e) {
+  const {a,b}=e;
+  const [u,v]=a.id==='rolling-trail'?[.012,.863]:[0,1];
+  return {x:b.x+u*b.w,w:(v-u)*b.w,y:b.y,h:b.h,u,v};
+}
+function drawTile(g,img,b,x,w,y,h,flip) {
+  const s=b.u*img.width,sw=(b.v-b.u)*img.width;
+  if(flip){g.save();g.translate(x+w,0);g.scale(-1,1);}
+  g.drawImage(img,s,0,sw,img.height,flip?0:x,y,w,h);
+  if(flip)g.restore();
+}
+function tiles(g,e,lo=0,hi=1000) {
+  const {a,ghost}=e,img=loaded.get(a.id)?.image||thumbs.get(a.id);
+  if(!img?.width||hi<=lo)return;
+  const b=repeatFrame(e);
+  g.save();g.globalAlpha=ghost ? .78 : 1;
+  const scale=g.canvas.width===1000 ? 1 : frame.width/1056;
+  if(lo>0||hi<1000){g.beginPath();g.rect(lo,0,hi-lo,450);g.clip();}
+  for(let n=Math.floor((lo-b.x)/b.w);n<=Math.floor((hi-b.x)/b.w);n++){
+    const x=Math.round((b.x+n*b.w)*scale)/scale;
+    const w=Math.round((b.x+(n+1)*b.w)*scale)/scale-x;
+    drawTile(g,img,b,x,w,b.y,b.h,n%2);
+  }
+  g.restore();
+}
+// A moved or resized copy of the same artwork needs a single continuous
+// surface. Interpolate the repeated texture coordinates across the shared
+// strip instead of superimposing two roads or two horizons.
+function joinTiles(g,left,right,lo,hi) {
+  const a=repeatFrame(left),b=repeatFrame(right),img=loaded.get(left.a.id)?.image||thumbs.get(left.a.id);
+  if(!img?.width)return;
+  const scale=frame.width/1056, snap=x=>Math.round(x*scale)/scale;
+  const first=Math.max(0,snap(lo)), last=Math.min(1000,snap(hi));
+  tiles(g,left,0,first);tiles(g,right,last,1000);
+  if(last<=first)return;
+  const middle=(lo+hi)*.5;
+  const shift=2*Math.round(((middle-a.x)/a.w-(middle-b.x)/b.w)/2);
+  const weight=x=>{
+    const t=clamp((x-lo)/(hi-lo),0,1);
+    return t*t*(3-2*t);
+  };
+  const u=x=>{
+    const t=weight(x);
+    return (x-a.x)/a.w*(1-t)+((x-b.x)/b.w+shift)*t;
+  };
+  const count=clamp(Math.ceil((last-first)/24+Math.abs(a.y-b.y)+Math.abs(a.h-b.h)),1,180);
+  let x=first, start=u(first);
+  for(let j=1;j<=count;j++){
+    const end=snap(first+(last-first)*j/count),finish=u(end),t=weight((x+end)/2);
+    const y=a.y+(b.y-a.y)*t, h=a.h+(b.h-a.h)*t;
+    const ghost=(left.ghost?1-t:0)+(right.ghost?t:0);
+    g.globalAlpha=1-.22*ghost;
+    function sample(x0,x1,u0,u1){
+      if(x1<=x0)return;
+      const n=Math.floor((u0+u1)/2),flip=n%2!==0;
+      const p=flip?n+1-u0:u0-n,q=flip?n+1-u1:u1-n;
+      const sx=(a.u+Math.min(p,q)*(a.v-a.u))*img.width;
+      const sw=Math.max(.001,Math.abs(q-p)*(a.v-a.u)*img.width);
+      if(p>q){g.save();g.translate(x0+x1,0);g.scale(-1,1);}
+      g.drawImage(img,sx,0,sw,img.height,x0,y,x1-x0,h);
+      if(p>q)g.restore();
+    }
+    const split=Math.ceil(Math.min(start,finish));
+    if(split>Math.min(start,finish)&&split<Math.max(start,finish)){
+      const edge=snap(x+(end-x)*(split-start)/(finish-start));
+      sample(x,edge,start,split);sample(edge,end,split,finish);
+    }else sample(x,end,start,finish);
+    x=end;start=finish;
+  }
+  g.globalAlpha=1;
+}
+// The work canvas is only needed where an unmatched scenery layer ends.
+// No masks or fades touch individual trees, plants or other placed props.
+const work=document.createElement('canvas');
+work.width=1000;work.height=450;
+function masked(e,lo,hi,incoming) {
+  const g=work.getContext('2d');g.clearRect(0,0,1000,450);
+  tiles(g,e);
+  const grad=g.createLinearGradient(lo,0,hi,0);
+  for(const [x,alpha] of [[0,0],[.25,.15625],[.5,.5],[.75,.84375],[1,1]])
+    grad.addColorStop(x,'rgba(0,0,0,'+(incoming?alpha:1-alpha)+')');
+  g.save();g.globalCompositeOperation='destination-in';g.fillStyle=grad;g.fillRect(0,0,1000,450);g.restore();
+  return work;
+}
+function terrain(g,e,other,eye) {
+  const t=plane(e.i,pathDepth,eye);
+  const width=overlap*t.k;
+  const incoming=e.i>0 && e.left+width>0;
+  const outgoing=e.i+1<model.stretches.length && e.right-width<1000;
+  if(!incoming&&!outgoing){tiles(g,e);return;}
+  const lo=incoming?e.left:e.right-width,hi=lo+width;
+  if(other){
+    if(e.o.x===other.o.x&&e.o.y===other.o.y&&e.o.scale===other.o.scale&&!e.ghost&&!other.ghost){
+      tiles(g,e);return;
+    }
+    joinTiles(g,incoming?other:e,incoming?e:other,lo,hi);return;
+  }
+  // For an unmatched layer keep the illustration solid through most of
+  // the shared screen. Let the empty work grid emerge only at the far edge.
+  const start=incoming?lo:lo+width*.60,end=incoming?hi-width*.60:hi;
+  if((incoming&&end<=0)||(!incoming&&start>=1000)){tiles(g,e);return;}
+  g.drawImage(masked(e,start,end,incoming),0,0);
+}
+function selectionBorder(g,b) {
+  const x=Math.max(3,b.x),y=Math.max(3,b.y);
+  const w=Math.min(997,b.x+b.w)-x,h=Math.min(447,b.y+b.h)-y;
+  if(w<=0||h<=0)return;
+  g.strokeStyle='#172125';g.lineWidth=3;g.strokeRect(x,y,w,h);
+  g.strokeStyle='#ffdb92';g.lineWidth=1.5;g.strokeRect(x,y,w,h);
+  for(const u of [x,x+w])for(const v of [y,y+h]) rectangle(g,u-3,v-3,6,6,'#ffe2a8',1,'#172125');
 }
 function paint(dx=0,dy=0,dz=0) {
   const eye=[dx,dy,dz], g=ctx, factor=frame.width/1056;
   g.setTransform(factor,0,0,factor,0,0);
   g.fillStyle='#0f171c';g.fillRect(0,0,1056,506);
   g.save();g.translate(28,28);g.beginPath();g.rect(0,0,1000,450);g.clip();
-  for(const i of world.loaded) {
-    const t=plane(i,pathDepth,eye), left=t.x, width=1000*t.k, s=model.stretches[i];
-    if(left+width<=0||left>=1000) continue;
-    g.save();g.beginPath();g.rect(left,0,width,450);g.clip();
-    g.fillStyle='#1b282e';g.fillRect(left,0,width,450);
-    g.strokeStyle='#304047';g.lineWidth=.75;g.beginPath();
-    for(let x=0;x<=1000;x+=50){g.moveTo(left+x*t.k,0);g.lineTo(left+x*t.k,450);}
-    for(let y=-300;y<=750;y+=50){g.moveTo(left,t.y+y*t.k);g.lineTo(left+width,t.y+y*t.k);}
-    g.stroke();
-    const moving=gesture?.kind==='asset'&&gesture.preview;
-    const objects=sorted(i).filter(o=>!moving||o.id!==gesture.id);
-    if(moving&&moving.i===i){
-      objects.push(moving);objects.sort((a,b)=>byId.get(b.asset).depth-byId.get(a.asset).depth);
-    }
-    let border;
-    for(const o of objects){
-      const a=byId.get(o.asset), im=loaded.get(o.asset)?.image || thumbs.get(o.asset);
-      const b=box(o,i,eye);
-      if(im?.width && b.x<1000 && b.x+b.w>0){
-        g.globalAlpha=o===moving ? .78 : 1;
+  const ruler=plane(0,pathDepth,eye), start=ruler.x, step=50*ruler.k;
+  g.fillStyle='#1b282e';g.fillRect(0,0,1000,450);
+  g.strokeStyle='#304047';g.lineWidth=.75;g.beginPath();
+  for(let x=start%step;x<=1000;x+=step){g.moveTo(x,0);g.lineTo(x,450);}
+  for(let y=ruler.y%step;y<=450;y+=step){g.moveTo(0,y);g.lineTo(1000,y);}
+  g.stroke();
+  const rows=guides(eye), entries=sceneEntries(eye), used=new Set();
+  let border;
+  for(const e of entries){
+    const {o,a,b,ghost}=e;
+    if(ghost||o.id===selected)border=a.kind==='scenery'?{...b,x:0,w:1000}:b;
+    if(used.has(e))continue;
+    if(a.kind==='scenery'){
+      const other=rows.length>1?entries.find(v=>v.i!==e.i&&v.a===a&&!used.has(v)):null;
+      used.add(e); if(other)used.add(other);
+      terrain(g,e,other,eye);
+    }else{
+      const im=loaded.get(a.id)?.image||thumbs.get(a.id);
+      if(im?.width){
+        g.globalAlpha=ghost ? .78 : 1;
         g.drawImage(im,b.x,b.y,b.w,b.h);g.globalAlpha=1;
       }
-      if(o===moving||o.id===selected) border=b;
     }
-    if(border) {
-      const x=Math.max(3,left+3,border.x),y=Math.max(3,border.y);
-      const w=Math.min(997,left+width-3,border.x+border.w)-x,h=Math.min(447,border.y+border.h)-y;
-      if(w>0&&h>0){
-      g.strokeStyle='#172125';g.lineWidth=3;g.strokeRect(x,y,w,h);
-      g.strokeStyle='#ffdb92';g.lineWidth=1.5;g.strokeRect(x,y,w,h);
-      for(const u of [x,x+w])for(const v of [y,y+h]) rectangle(g,u-3,v-3,6,6,'#ffe2a8',1,'#172125');
-      }
-    }
-    for(const stroke of s.strokes) drawInk(g,stroke,t);
-    if(gesture?.kind==='ink'&&gesture.i===i)drawInk(g,gesture.stroke,t);
-    guide(g,i,t);
-    g.restore();
   }
+  if(border)selectionBorder(g,border);
+  for(const {i,t} of rows) {
+    for(const stroke of model.stretches[i].strokes)drawInk(g,stroke,t);
+    if(gesture?.kind==='ink'&&gesture.i===i)drawInk(g,gesture.stroke,t);
+  }
+  for(const row of rows)drawGuide(g,row);
   g.restore();
   if(frameArt.naturalWidth)g.drawImage(frameArt,0,0,1056,506);
 }
@@ -910,7 +1103,12 @@ function setTool(tool){
 }
 function scaleItem(d) {
   const o=picked();
-  if(o)model.move(o.id,focus,o.x,o.y,clamp(round(o.scale+d),.25,3));
+  if(!o)return;
+  const scale=clamp(round(o.scale+d),.25,3),a=byId.get(o.asset);
+  const worldX=focus*stride+o.x;
+  const i=a.kind==='scenery'?focus:ownerForProp(worldX,focus,a,scale);
+  model.move(o.id,i,worldX-i*stride,o.y,scale);
+  if(i!==focus){editHere(i);choose(o.id);}
 }
 function neighbors(){
   const lo=Math.max(0,Math.min(focus-1,model.stretches.length-3));
@@ -919,12 +1117,21 @@ function neighbors(){
   return Array.from({length:end-start},(_,j)=>j+start);
 }
 function updateStreams(){
-  $('total').textContent=memory();
+  const total=model.residentStats(world.loaded);
+  $('total').textContent=total.count+' unique · '+memory();
+  const joins=[focus-1,focus].filter(i=>i>=0&&i<model.stretches.length-1);
+  $('overlaps').replaceChildren(...joins.map(i=>{
+    const b=button(model.stretches[i].id+' – '+model.stretches[i+1].id,()=>jumpOverlap(i));
+    b.title='Go to the shared screen';
+    if(world.visible.includes(i)&&world.visible.includes(i+1))b.classList.add('active');
+    return b;
+  }));
+  $('overlapNav').hidden=!joins.length;
   $('streams').replaceChildren(...neighbors().map(i=>{
     const r=summary(i), b=button('',()=>go(i),'stream'+(i===focus?' current':''));
     const state=element('span','',r.text);
     state.prepend(element('i','dot '+r.state));
-    b.append(element('span','','Stretch '+model.stretches[i].id),element('span','',r.count+' assets'),state);
+    b.append(element('span','','Stretch '+model.stretches[i].id),element('span','',r.count+(r.count===1?' asset':' assets')),state);
     b.title=r.assets.map(id=>byId.get(id).name).join(', ')||'Empty stretch';
     return b;
   }));
@@ -932,9 +1139,10 @@ function updateStreams(){
 function updateUI() {
   const s=stretch(), r=model.stats(focus), o=picked();
   $('current').textContent='Stretch '+s.id;
-  $('count').textContent=r.count+' / '+model.limits.items;
+  $('placementCount').textContent=r.placements+' / '+model.limits.placements;
+  $('count').textContent=r.count+' / '+model.limits.assets;
   $('size').textContent=mib(r.bytes)+' / '+model.limits.bytes/1048576+' MiB';
-  for(const [id,ratio] of [['countBar',r.count/model.limits.items],['bytesBar',r.bytes/model.limits.bytes]]){
+  for(const [id,ratio] of [['countBar',r.count/model.limits.assets],['bytesBar',r.bytes/model.limits.bytes]]){
     $(id).style.width=100*ratio+'%';$(id).style.backgroundColor=ratio>=.9?'#ff866b':'';
   }
   $('prev').disabled=focus===0;$('next').disabled=focus===model.stretches.length-1;
@@ -989,7 +1197,11 @@ function renderShelf() {
   }));
 }
 function placeDefault(a) {
-  const id=model.place(focus,a.id,a.kind==='scenery'?a.x:500,a.y);
+  const i=model.owner(cam,focus);
+  const x=a.kind==='scenery'?center:cam-stride*i;
+  const owner=a.kind==='scenery'?i:ownerForProp(cam,i,a,1);
+  const id=model.place(owner,a.id,x+(i-owner)*stride,a.y);
+  if(focus!==owner)editHere(owner);
   choose(id);
 }
 function handleCommand(action) {
@@ -1054,9 +1266,10 @@ function redrawTable() {
   control('prev',696,106,59,54,'‹',()=>go(focus-1),false,focus===0);
   control('next',972,106,59,54,'›',()=>go(focus+1),false,focus===model.stretches.length-1);
   label('Stretch '+s.id,864,134,26,gold,'center',201,600);
-  label(r.count+' / '+model.limits.items+' assets',697,190,21);
-  label(mib(r.bytes)+' / 32 MiB',1030,190,21,soft,'right');
-  g.fillStyle=line;g.fillRect(698,214,330,6);g.fillStyle=gold;g.fillRect(698,214,330*r.bytes/model.limits.bytes,6);
+  label(r.count+' / '+model.limits.assets+' unique',697,180,20,light,'left',158);
+  label(r.placements+' / '+model.limits.placements+' placed',1030,180,20,soft,'right',158);
+  label(mib(r.bytes)+' / 32 MiB',697,209,19,soft);
+  g.fillStyle=line;g.fillRect(857,207,171,6);g.fillStyle=gold;g.fillRect(857,207,171*r.bytes/model.limits.bytes,6);
   listPage=clamp(listPage,0,Math.max(0,Math.ceil(list.length/4)-1));
   list.slice(listPage*4,listPage*4+4).forEach((o,j)=>{
     const a=byId.get(o.asset),y=237+j*59;
@@ -1073,13 +1286,20 @@ function redrawTable() {
   label(o?Math.round(o.scale*100)+'%':'Size',806,574,21,soft,'center');
   control('delete',926,543,105,61,'Delete',()=>handleCommand('remove'),false,!o);
   label('Streaming',1078,135,28,gold,'left',310,600);
-  label(memory()+' resident',1078,188,23,soft);
-  neighbors().slice(0,5).forEach((i,j)=>{
-    const data=summary(i),y=234+j*76;
-    control('go'+i,1076,y,338,68,'',()=>go(i),focus===i);
+  const total=model.residentStats(world.loaded);
+  label(total.count+' unique  ·  '+memory(),1078,188,22,soft,'left',335);
+  neighbors().slice(0,4).forEach((i,j)=>{
+    const data=summary(i),y=220+j*69;
+    control('go'+i,1076,y,338,63,'',()=>go(i),focus===i);
     label(model.stretches[i].id,1091,y+22,21,light,'left',106,600);
     label(data.text,1396,y+22,20,data.state==='ready'?'#91e0bc':soft,'right');
-    label(data.count+' assets  ·  '+mib(data.bytes)+' MiB',1091,y+47,18,soft);
+    label(data.count+' unique  ·  '+mib(data.bytes)+' MiB',1091,y+47,18,soft);
+  });
+  const joins=[focus-1,focus].filter(i=>i>=0&&i<model.stretches.length-1);
+  if(joins.length)label('Overlaps',1077,516,21,gold);
+  joins.forEach((i,j)=>{
+    const name=model.stretches[i].id+' – '+model.stretches[i+1].id;
+    control('join'+i,1076+j*174,543,164,61,name,()=>jumpOverlap(i),world.visible.includes(i)&&world.visible.includes(i+1));
   });
   label(hint||(gesture?.kind==='asset'?'Release inside the frame to place '+byId.get(gesture.asset).name:
     'Trigger to drag or draw    ·    Thumbstick to pan    ·    Grip to recenter'),720,643,21,hint?gold:soft,'center',1370);
@@ -1090,48 +1310,73 @@ function tableTarget(x,y) {
 // Desktop, touch and tracked controllers feed this shared interaction state machine.
 const probe=document.createElement('canvas');probe.width=probe.height=1;
 const pixel=probe.getContext('2d',{willReadFrequently:true});
-function pick(i,x,y) {
-  const rows=sorted(i).reverse();
-  for(const o of rows){
-    const a=byId.get(o.asset);
-    if(a.kind==='scenery'&&o.id!==selected)continue;
-    const b=box(o,i,head),u=(x-b.x)/b.w,v=(y-b.y)/b.h;
-    if(u<0||u>=1||v<0||v>=1)continue;
+function pick(x,y) {
+  for(const e of sceneEntries(head).reverse()){
+    const {o,a,b,left,right}=e;
+    const v=(y-b.y)/b.h;
+    if(v<0||v>=1)continue;
+    if(a.kind==='scenery'){
+      if(o.id===selected&&x>=left&&x<right)return e;
+      continue;
+    }
+    const u=(x-b.x)/b.w;
+    if(u<0||u>=1)continue;
     const img=loaded.get(o.asset)?.image;
     if(!img)continue;
-    if(o.id===selected)return o;
+    if(o.id===selected)return e;
     pixel.clearRect(0,0,1,1);
     pixel.drawImage(img,Math.floor(u*img.width),Math.floor(v*img.height),1,1,0,0,1,1);
-    if(pixel.getImageData(0,0,1,1).data[3]>30)return o;
+    if(pixel.getImageData(0,0,1,1).data[3]>30)return e;
   }
 }
+// A sprite crossing the outside edge of the shared strip belongs to the
+// neighbor that can contain it. The transfer never changes world position.
+function ownerForProp(pos,preferred,a,scale){
+  const i=model.owner(pos,preferred);
+  const local=pos-i*stride;
+  const half=Math.min(overlap/2,(a.w*scale/2+80)/travel(a.depth));
+  if(local<half && i>0)return i-1;
+  if(local>span-half && i+1<model.stretches.length)return i+1;
+  return i;
+}
 function beginAsset(a,o=null,offsetX=0,offsetY=0){
-  gesture={kind:'asset',asset:a.id,id:o?.id,scale:o?.scale??1,offsetX,offsetY,preview:null};
-  if(!o) {
-    mode='select';selected=null;updateUI();sceneDirty();
-  }
+  gesture={kind:'asset',asset:a.id,id:o?.id,scale:o?.scale??1,
+    owner:focus,offsetX,offsetY,preview:null,original:o};
+  if(!o) { mode='select';selected=null;updateUI();sceneDirty(); }
 }
 function movePreview(x,y,r){
   const d=gesture,a=byId.get(d.asset);
   if(!r){ d.preview=null;sceneDirty();return; }
-  const t=plane(r.i,a.depth);
-  let px=round((x-t.x)/t.k-d.offsetX), py=round((y-t.y)/t.k-d.offsetY);
-  if(!d.id && a.kind==='scenery'){px=a.x;py=a.y;}
-  d.preview={i:r.i,asset:a.id,x:px,y:py,scale:d.scale,id:d.id||'preview'};
+  const t=plane(0,a.depth);
+  let i,px,py=round((y-t.y)/t.k-d.offsetY);
+  if(a.kind==='scenery'){
+    i=d.original?d.owner:r.i;
+    px=d.original?clamp(round(d.original.x+(x-d.offsetX)/t.k),0,span):center;
+    if(!d.original)py=a.y;
+  }else{
+    const pos=clamp(round((x-t.x)/t.sx-d.offsetX),0,totalWidth());
+    i=ownerForProp(pos,d.owner,a,d.scale);px=pos-i*stride;
+  }
+  d.preview={i,asset:a.id,x:px,y:py,scale:d.scale,id:d.id||'preview'};
   sceneDirty();
 }
 function startFrame(x,y,r) {
   if(!r)return;
-  const t=plane(r.i,pathDepth);
-  if(Math.abs(y-(t.y+28*t.k))<16 && !space && mode!=='draw'){go(r.i);return;}
+  if(!space && mode!=='draw'){
+    const row=guides(head).find(z=>x>=z.l&&x<=z.r&&Math.abs(y-z.y)<16);
+    if(row){editHere(row.i);return;}
+  }
   if(mode==='draw'&&!space){
     gesture={kind:'ink',i:r.i,stroke:{color:ink,points:[[round(r.x),round(r.y)]]}};
     sceneDirty();return;
   }
-  const o=mode==='select'&&!space?pick(r.i,x,y):null;
-  if(o){
-    const a=byId.get(o.asset), local=plane(r.i,a.depth);
-    beginAsset(a,o,(x-local.x)/local.k-o.x,(y-local.y)/local.k-o.y);
+  const hit=mode==='select'&&!space?pick(x,y):null;
+  if(hit){
+    const {o,a,i}=hit, local=plane(i,a.depth);
+    if(i!==focus)editHere(i);
+    const u=a.kind==='scenery'?x:(x-local.x)/local.sx-o.x;
+    beginAsset(a,o,u,(y-local.y)/local.k-o.y);
+    gesture.startX=x;gesture.startY=y;
     choose(o.id);
   }else{
     selected=null;gesture={kind:'pan',x,y};updateUI();sceneDirty();
@@ -1147,7 +1392,7 @@ function pointer(type,surface,x,y,hand) {
   }
   x-=28;y-=28;
   const inside=surface==='frame'&&x>=0&&x<1000&&y>=0&&y<450;
-  const r=inside?region(x,y):null;
+  const r=inside?region(x,y,gesture?.kind==='ink'?gesture.i:focus):null;
   if(type==='down'){
     if(target)attempt(target.fn);
     else if(inside)startFrame(x,y,r);
@@ -1156,7 +1401,7 @@ function pointer(type,surface,x,y,hand) {
   if(!gesture)return;
   const d=gesture;
   if(d.kind==='asset'){
-    movePreview(x,y,r);
+    if(!d.original||d.preview||Math.hypot(x-d.startX,y-d.startY)>3)movePreview(x,y,r);
   }else if(inside&&d.kind==='pan'){
     pan(d.x-x,d.y-y);d.x=x;d.y=y;
   }else if(d.kind==='ink'&&r?.i===d.i){
@@ -1171,11 +1416,11 @@ function pointer(type,surface,x,y,hand) {
     if(d.kind==='asset'&&d.preview){
       const p=d.preview;
       const id=d.id?model.move(d.id,p.i,p.x,p.y,p.scale):model.place(p.i,p.asset,p.x,p.y,p.scale);
-      if(p.i!==focus)go(p.i);
+      if(p.i!==focus)editHere(p.i);
       choose(id);
     }else if(d.kind==='asset'&&!d.id&&target?.key==='asset-'+d.asset){
       placeDefault(byId.get(d.asset));
-    }else if(d.kind==='ink')model.annotate(d.i,d.stroke);
+    }else if(d.kind==='ink'){model.annotate(d.i,d.stroke);if(focus!==d.i)editHere(d.i);}
   });
   sceneDirty();redrawTable();
 }
